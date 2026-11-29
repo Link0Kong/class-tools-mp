@@ -123,29 +123,33 @@ async function run(outerTest) {
     assert.strictEqual(sharecard.signature(Object.assign({}, v, { time: '11:00' })), sharecard.signature(v), '签名不含时间');
   });
 
-  await T('分享卡 B4：通知视图 = 标题/分类/状态/摘要/要点/字段/来源；要点最多 3 条', async function () {
+  await T('分享卡 B4：通知关键事实排序、延期和发布时间', async function () {
+    const notice = require('../utils/notice.js');
+    const deadlineTs = new Date(2026, 10, 29, 18, 0).getTime();
+    const pubTs = new Date(2026, 10, 27, 9, 30).getTime();
     const v = sharecard.buildNoticeView({
       card: {
-        title: '图书馆闭馆通知', cat: '教务', statusLabel: '截止 11月21日 18:00',
-        summary: '周日全馆检修，暂停开放。', points: ['带校园卡', '不要占座', '第三点也不应丢弃', '第四点才截断'],
-        segs: [{ type: '时间', text: '11月21日 08:00' }, { type: '地点', text: '图书馆' }, { type: '截止', text: '11月21日 18:00' }],
-        compose: [{ n: 2, label: '个附件' }], senderName: '测试庚', senderRole: '班长',
-        source: 'QQ 群「班级群」', timeLabel: '11-20 10:00'
-      },
-      time: '2026-11-20 10:00'
+        title: '图书馆闭馆通知', cat: '教务', statusLabel: '2 天后 截止',
+        points: ['带校园卡', '第二条要点'], senderName: '测试庚',
+        segs: [{ type: '地点', text: '图书馆' }, { type: '截止', text: '11月28日 18:00' },
+          { type: '时间', text: '11月29日 08:00' }, { type: '联系方式', text: '不应出现在封面' }],
+        source: '示例班级群', pubTs, deadlineTs
+      }
     });
-    assert.strictEqual(v.kind, 'notice');
     assert.strictEqual(v.title, '图书馆闭馆通知');
-    assert.strictEqual(v.cat, '教务');
-    assert.strictEqual(v.status, '截止 11月21日 18:00');
-    assert.strictEqual(v.summary, '周日全馆检修，暂停开放。');
-    assert.strictEqual(v.points.length, 3, '通知分享图最多展示 3 条要点');
-    assert.strictEqual(v.fields.length, 2, '关键字段最多 2 条（时间/地点优先）');
-    assert.strictEqual(v.fields[0].k, '时间');
-    assert.strictEqual(v.compose, '2个附件');
-    assert.strictEqual(v.sender, '测试庚 · 班长');
-    assert.strictEqual(v.source, 'QQ 群「班级群」');
-    assert.strictEqual(v.time, '2026-11-20 10:00');
+    assert.strictEqual(v.summary, '带校园卡');
+    assert.strictEqual(v.published, notice.fmt(pubTs));
+    assert.deepStrictEqual(v.fields, [
+      { k: '时间', v: '11月29日 08:00' }, { k: '地点', v: '图书馆' }, { k: '截止', v: notice.fmt(deadlineTs) }
+    ]);
+    assert.ok(!JSON.stringify(v).includes('测试庚'));
+    const fallback = sharecard.buildNoticeView({ card: { timeLabel: notice.fmt(deadlineTs), deadlineTs } });
+    assert.deepStrictEqual(fallback.fields, [{ k: '截止', v: notice.fmt(deadlineTs) }]);
+    const occurrence = sharecard.buildNoticeView({ card: {
+      isOcc: true, statusLabel: '本次 12月1日（周二）20:00', deadlineTs,
+      segs: [{ type: '时间', text: '每周二' }]
+    } });
+    assert.deepStrictEqual(occurrence.fields, [{ k: '时间', v: '本次 12月1日（周二）20:00' }]);
   });
 
   await T('分享卡 B6：通用信息卡（分组/作业/课表/名单）含统计与逐行信息', async function () {
@@ -177,37 +181,38 @@ async function run(outerTest) {
     assert.strictEqual(roster.subtitle, '仅姓名与座号 · 不含学号');
   });
 
-  await T('分享卡 B5：通知画布画出标题/分类/状态/来源', async function () {
-    const fake = function () {
+  await T('分享卡 B5：长标题和关键信息在两种缩略图尺寸下可读', async function () {
+    const notice = sharecard.buildNoticeView({ card: {
+      title: '关于本学期实践课程集中补报名与现场材料提交安排的通知',
+      cat: '教务',
+      summary: '请先完成线上登记，并准备相关证明材料与现场核验所需证件。',
+      segs: [{ type: '地点', text: '图书馆一层东侧报告厅' }, { type: '时间', text: '11月29日 09:00' },
+        { type: '截止', text: '11月28日 18:00' }],
+      source: '示例班级群'
+    } });
+    for (const height of [400, 500]) {
       const texts = [];
+      const rects = [];
       const g = {
-        font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
-        measureText: function (t) { return { width: String(t == null ? '' : t).length * 8 }; },
-        fillText: function (t) { texts.push(String(t == null ? '' : t)); },
-        fillRect: function () {}, strokeRect: function () {},
-        beginPath: function () {}, moveTo: function () {}, lineTo: function () {}, arcTo: function () {},
-        closePath: function () {}, arc: function () {}, fill: function () {}, stroke: function () {},
-        save: function () {}, restore: function () {}, setTransform: function () {}, scale: function () {},
-        clearRect: function () {}
+        font: '', fillStyle: '',
+        measureText(t) {
+          const size = Number(this.font.match(/(\d+)px/)?.[1]) || 16;
+          return { width: Array.from(t).reduce((w, ch) => w + (ch.charCodeAt(0) < 128 ? size * 0.55 : size), 0) };
+        },
+        fillText(t, x, y) { texts.push({ t, x, y, width: this.measureText(t).width, font: this.font }); },
+        fillRect(...rect) { rects.push(rect); },
+        beginPath() {}, moveTo() {}, lineTo() {}, arcTo() {}, closePath() {}, fill() {}
       };
-      return { g: g, texts: texts };
-    };
-    const notice = sharecard.buildNoticeView({
-      card: {
-        title: '图书馆闭馆通知', cat: '教务', statusLabel: '截止 11月21日 18:00',
-        summary: '周日全馆检修，暂停开放。', points: ['带校园卡', '不要占座', '第三点不应进入分享图'],
-        source: 'QQ 群「班级群」'
-      },
-      time: '10:00'
-    });
-    const b = fake();
-    assert.strictEqual(sharecard.draw(b.g, notice), true);
-    const noticeText = b.texts.join('|');
-    assert.ok(noticeText.indexOf('图书馆闭馆通知') >= 0, '通知卡应画出标题');
-    assert.ok(noticeText.indexOf('教务') >= 0, '通知卡应画出分类');
-    assert.ok(noticeText.indexOf('截止 11月21日 18:00') >= 0, '通知卡应画出状态');
-    assert.ok(noticeText.indexOf('QQ 群「班级群」') >= 0, '通知卡应画出来源');
-    assert.strictEqual(noticeText.indexOf('第三点不应进入分享图'), -1, '第三条要点不应进入分享图');
+      assert.strictEqual(sharecard.draw(g, notice, height), true);
+      assert.deepStrictEqual(rects[0], [0, 0, 500, height]);
+      const line = text => texts.find(t => t.t === text);
+      assert.ok(line('时间').y < line('地点').y && line('地点').y < line('截止').y);
+      assert.match(line('图书馆一层东侧报告厅').font, /24px/);
+      assert.ok(line('截止').y < line('打开查看通知').y);
+      assert.ok(texts.some(t => t.t.endsWith('…') && /38px/.test(t.font)), '长标题应在大字号下明确省略');
+      assert.ok(texts.every(t => t.x + t.width <= 468 && t.y < height - 15), '所有文本都应留在安全区内');
+      if (height === 500) assert.ok(texts.some(t => t.t.startsWith('请先完成线上登记')));
+    }
   });
 
   await T('分享卡 B3：canvas 渲染成功返回临时图（5:4 1000×800），绘制内容包含标题/结果', async function () {

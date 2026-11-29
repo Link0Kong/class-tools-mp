@@ -1775,7 +1775,7 @@ Page(shareflow.install({
     const card = this._cardById(gid);
     if (!card) { util.toast('通知已更新，请刷新后重试'); return; }
     this.setData({ shareGid: gid });
-    const view = sharecard.buildNoticeView({ card, time: util.timeStr() });
+    const view = sharecard.buildNoticeView({ card });
     const posterOpt = this._noticePosterOpt(card);
     const key = JSON.stringify([gid, view, posterOpt.title, posterOpt.config, posterOpt.blocks]);
     const entry = shareflow.prepare(this, { title: card.title, view, posterOpt, key }, true);

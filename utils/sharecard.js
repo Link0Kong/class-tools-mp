@@ -12,6 +12,7 @@
 
 const W = 500;
 const H = 400;
+const noticeTime = require('./notice.js');
 
 const COLOR = {
   bg: '#F7F8F8',
@@ -193,37 +194,38 @@ function buildDrawView(opt) {
 }
 
 // 通知分享卡（2026-11-20；信息增强）：标题 / 分类 / 状态 / 摘要 / 2–3 条要点 /
-// 时间·地点·截止等字段 / 来源与发布者 / 附件图片数量。
-// 不放大段附件原文、图片本身、学号；分享由用户主动触发。
+// 封面仅取通知已展示的标题、关键事实和摘要。详情页保留原文及附件。
 function buildNoticeView(opt) {
   const o = opt || {};
   const c = o.card || {};
-  const points = (Array.isArray(c.points) ? c.points : []).filter(Boolean).slice(0, 3).map(txt);
-  const priority = ['时间', '地点', '截止', '对象', '报名'];
-  const fields = [];
-  (Array.isArray(c.segs) ? c.segs : []).forEach(function (sg) {
-    if (!sg || !sg.text) return;
-    const k = txt(sg.type || '');
-    if (priority.indexOf(k) < 0) return;
-    if (fields.length >= 2) return;
-    fields.push({ k: k, v: txt(sg.text) });
+  const segments = Array.isArray(c.segs) ? c.segs : [];
+  const deadline = Number(c.deadlineTs);
+  const published = Number(c.pubTs);
+  const deadlineLabel = deadline > 0 && Number.isFinite(deadline) ? noticeTime.fmt(deadline) : '';
+  const occurrence = txt(c.isOcc ? c.statusLabel : c.nextCnText).trim();
+  const fields = ['时间', '地点', '截止'].flatMap(k => {
+    const segment = segments.find(s => s && s.type === k && txt(s.text).trim());
+    let value = segment ? txt(segment.text).trim() : '';
+    if (k === '时间' && occurrence) value = occurrence;
+    if (!value && k === '时间') {
+      const time = txt(c.timeLabel).trim();
+      if (time !== deadlineLabel) value = time;
+    }
+    if (k === '截止') {
+      if (occurrence) return [];
+      if (deadlineLabel) value = deadlineLabel;
+    }
+    return value ? [{ k, v: value }] : [];
   });
-  const compose = (Array.isArray(c.compose) ? c.compose : []).map(function (x) {
-    return x && x.n ? (x.n + txt(x.label)) : '';
-  }).filter(Boolean).join(' · ');
-  const sender = [txt(c.senderName), txt(c.senderRole)].filter(Boolean).join(' · ');
+  const summary = txt(c.summary).trim() || txt((Array.isArray(c.points) ? c.points : []).find(p => txt(p).trim())).trim();
   return {
     kind: 'notice',
-    title: txt(c.title || '班级通知'),
-    cat: txt(c.cat || '通知'),
-    status: txt(c.statusLabel || ''),
-    summary: txt(c.summary || ''),
-    points: points,
-    fields: fields,
-    compose: compose,
-    sender: sender,
+    title: txt(c.title).trim() || '班级通知',
+    cat: txt(c.cat).trim(),
+    summary,
+    fields,
     source: txt(c.source || ''),
-    time: txt(o.time)
+    published: published > 0 && Number.isFinite(published) ? noticeTime.fmt(published) : ''
   };
 }
 
@@ -490,71 +492,86 @@ function drawDraw(g, v) {
   footer(g, v.proof ? ('存证 ' + v.proof) : '未存证 · 打开抽签页', v.time);
 }
 
-// 通知卡：标题 / 分类 / 状态 / 摘要 / 要点 / 时间地点等字段 / 来源 / 发布者 / 附件数量；
-// 不放附件原文、图片本体与学号。
-function drawNotice(g, v) {
-  base(g);
-  brand(g, '通知');
-  let y = 74;
-  g.fillStyle = COLOR.ink;
-  g.font = '700 28px ' + FONT;
-  const titleLines = wrapLines(g, v.title || '班级通知', W - 56, 2, '700 28px ' + FONT);
-  titleLines.forEach(function (line) {
-    g.fillText(line, 28, y);
-    y += 34;
+// 通知封面按缩略图阅读顺序排版。好友与朋友圈使用各自画布高度。
+function drawNotice(g, v, height = H) {
+  const margin = 32;
+  const width = W - margin * 2;
+  const bottom = height - 70;
+  const titleFont = '700 38px ' + FONT;
+  const factFont = '600 24px ' + FONT;
+  const bodyFont = '22px ' + FONT;
+  const accent = '#245749';
+
+  g.fillStyle = '#ECF2ED';
+  g.fillRect(0, 0, W, height);
+  g.fillStyle = COLOR.card;
+  roundRect(g, 14, 14, W - 28, height - 28, 24);
+  g.fill();
+  g.fillStyle = accent;
+  g.fillRect(margin, 36, 5, 20);
+  g.font = '600 20px ' + FONT;
+  const heading = ['班级通知', v.cat && v.cat !== '通知' ? v.cat : ''].filter(Boolean).join(' · ');
+  g.fillText(clipText(g, heading, width - 16, g.font), margin + 16, 52);
+
+  let y = 99;
+  g.fillStyle = '#20352D';
+  const titles = wrapLines(g, v.title, width, 2, titleFont);
+  titles.forEach(line => {
+    g.fillText(line, margin, y);
+    y += 44;
   });
-  y += 2;
+  y -= 23;
 
-  let px = 28;
-  if (v.cat) px += pill(g, px, y, v.cat, COLOR.teal, COLOR.tealSoft) + 8;
-  if (v.status) {
-    const room = W - 28 - px;
-    if (room > 48) {
-      const st = clipText(g, v.status, room - 20, '600 12px ' + FONT);
-      pill(g, px, y, st, COLOR.ink2, '#EFF2F1');
-    }
-  }
-  y += 32;
-
-  if (v.summary) {
-    g.font = '15px ' + FONT;
-    g.fillStyle = COLOR.ink2;
-    const lines = wrapLines(g, v.summary, W - 56, 2, '15px ' + FONT);
-    lines.forEach(function (line) {
-      g.fillText(line, 28, y + 4);
-      y += 21;
+  const fields = v.fields || [];
+  if (fields.length) {
+    const valueX = margin + 84;
+    const valueWidth = W - margin - 15 - valueX;
+    const facts = fields.map(field => ({
+      ...field,
+      lines: wrapLines(g, field.v, valueWidth, 2, factFont)
+    }));
+    // Keep one line for every fact before allocating room to wrapped values.
+    let extra = Math.max(0, Math.floor((bottom - y - 20 - facts.length * 38) / 29));
+    facts.forEach(fact => {
+      if (fact.lines.length <= 1) return;
+      if (extra > 0) extra--;
+      else fact.lines = wrapLines(g, fact.v, valueWidth, 1, factFont);
     });
-    y += 4;
+    const panelH = 16 + facts.reduce((sum, fact) => sum + 38 + (fact.lines.length - 1) * 29, 0);
+    g.fillStyle = '#EDF4EF';
+    roundRect(g, margin, y, width, panelH, 14);
+    g.fill();
+    y += 8;
+    facts.forEach(fact => {
+      g.font = '700 21px ' + FONT;
+      g.fillStyle = accent;
+      g.fillText(fact.k, margin + 14, y + 26);
+      g.font = factFont;
+      g.fillStyle = '#20352D';
+      fact.lines.forEach((line, i) => g.fillText(line, valueX, y + 26 + i * 29));
+      y += 38 + (fact.lines.length - 1) * 29;
+    });
+    y += 18;
   }
 
-  (v.fields || []).slice(0, 2).forEach(function (f) {
-    g.font = '600 10px ' + FONT;
-    g.fillStyle = COLOR.teal;
-    g.fillText(clipText(g, f.k, 40, '600 10px ' + FONT), 28, y + 13);
-    g.font = '12px ' + FONT;
-    g.fillStyle = COLOR.ink;
-    g.fillText(clipText(g, f.v, W - 28 - 72, '12px ' + FONT), 72, y + 13);
-    y += 19;
-  });
-  if ((v.fields || []).length) y += 4;
-
-  const points = (v.points || []).filter(Boolean).slice(0, y > 300 ? 1 : 2);
-  if (points.length) {
-    g.font = '12px ' + FONT;
-    g.fillStyle = COLOR.ink2;
-    points.forEach(function (p) {
-      g.fillText(clipText(g, '· ' + p, W - 56, '12px ' + FONT), 28, y + 3);
-      y += 18;
+  const maxLines = Math.max(0, Math.min(height > H ? 4 : 3, Math.floor((bottom - y) / 28)));
+  if (v.summary && maxLines) {
+    g.fillStyle = '#405A50';
+    wrapLines(g, v.summary, width, maxLines, bodyFont).forEach((line, i) => {
+      g.fillText(line, margin, y + 22 + i * 28);
     });
   }
 
-  const meta = [v.sender ? ('发布 ' + v.sender) : '', v.compose || ''].filter(Boolean).join(' · ');
-  if (meta) {
-    g.font = '10.5px ' + FONT;
-    g.fillStyle = COLOR.ink3;
-    g.fillText(clipText(g, meta, W - 56, '10.5px ' + FONT), 28, Math.min(338, y + 12));
-  }
-  footer(g, v.source ? ('来源 ' + v.source) : '班级工具 · 通知', v.time);
+  g.fillStyle = '#DBE7DF';
+  g.fillRect(margin, bottom + 11, width, 1);
+  g.fillStyle = '#405A50';
+  const metaFont = '18px ' + FONT;
+  const meta = v.published ? '发布于 ' + v.published : v.source;
+  if (meta) g.fillText(clipText(g, meta, 249, metaFont), margin, height - 34);
+  g.fillStyle = accent;
+  const link = '打开查看通知';
+  const linkWidth = widthOf(g, link, '700 18px ' + FONT);
+  g.fillText(link, W - margin - linkWidth, height - 34);
 }
 
 // 通用信息卡：用于分组 / 作业 / 体测 / 课表 / 名单 / 国标表。
@@ -626,10 +643,10 @@ function drawInfo(g, v) {
 }
 
 /** 绘制到 canvas（导出由 render 负责）；单测可直接调 draw 验证文字 */
-function draw(g, view) {
+function draw(g, view, height) {
   if (!g || !view) return false;
   if (view.kind === 'draw') drawDraw(g, view);
-  else if (view.kind === 'notice') drawNotice(g, view);
+  else if (view.kind === 'notice') drawNotice(g, view, height);
   else if (view.kind === 'info') drawInfo(g, view);
   else return false;
   return true;
@@ -679,12 +696,12 @@ function render(page, canvasId, view, square) {
           if (g.setTransform) g.setTransform(1, 0, 0, 1, 0, 0);
           if (g.scale) g.scale(dpr, dpr);
           g.clearRect && g.clearRect(0, 0, W, H);
-          if (square) {
+          if (square && view.kind !== 'notice') {
             g.fillStyle = '#F6F3ED';
             g.fillRect(0, 0, W, W);
             g.translate(0, (W - H) / 2);
           }
-          draw(g, view);
+          draw(g, view, square ? W : H);
           // 等一帧再导出，避免部分基础库 canvas 指令尚未提交
           setTimeout(function () {
             if (done) return;
