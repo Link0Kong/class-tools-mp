@@ -656,8 +656,8 @@ Page(shareflow.install({
     if (!(d.homework || []).length) { util.toast('作业板是空的'); return; }
     canvas.exportAndSave(this, '#card', this._sharePosterOpt());
   },
-  _shareOpenOpts() {
-    if (!(this.data.open.length || this.data.done.length)) { util.toast('作业板是空的'); return null; }
+  _shareOpenOpts(silent) {
+    if (!(this.data.open.length || this.data.done.length)) { if (!silent) util.toast('作业板是空的'); return null; }
     return {
       title: '班级作业板 · 未完成 ' + this.data.open.length + ' 条',
       view: sharecard.buildHwView({

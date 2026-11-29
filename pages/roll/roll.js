@@ -138,8 +138,8 @@ Page(shareflow.install({
     });
   },
 
-  _shareOpenOpts() {
-    if (!this.data.list.length) { util.toast('先选择点名名单'); return null; }
+  _shareOpenOpts(silent) {
+    if (!this.data.list.length) { if (!silent) util.toast('先选择点名名单'); return null; }
     const s = this.data.sum || {};
     return {
       title: '点名统计 · 已到 ' + (s.inN || 0) + ' / 请假 ' + (s.abN || 0) + ' / 未点 ' + (s.un || 0),

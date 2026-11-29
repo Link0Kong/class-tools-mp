@@ -244,3 +244,28 @@ test('single shared task can be copied once as a fresh personal task', async () 
   assert.equal(copied[0].done, false);
   assert.equal(copied[0].steps.length, 2);
 });
+
+
+test('tool menu and panel reuse one result version and switch routes when the result changes', async () => {
+  const d = device(noNetwork);
+  const group = d.page('group/group');
+  d.util('sharecard').render = async () => 'wxfile://cover';
+  d.util('canvas').exportCard = async () => 'wxfile://full';
+  let created = 0;
+  d.util('cloud').resultShareCreate = async () => ({ data: { ok: true,
+    id: String(++created).padStart(32, '0'), expiresAt: '2099-01-01' } });
+  group.setData({ groups: [{ members: [{ n: 1, nm: '测试甲' }] }] });
+  group.openShare();
+  await flush();
+  const panel = group.onShareAppMessage({ from: 'button' });
+  assert.equal(panel.imageUrl, 'wxfile://cover');
+  group.closeShare();
+  const menu = group.onShareAppMessage({ from: 'menu' });
+  assert.equal(menu.path, panel.path);
+  assert.equal(menu.imageUrl, panel.imageUrl);
+  assert.equal(created, 1);
+  group.setData({ groups: [{ members: [{ n: 2, nm: '测试乙' }] }] });
+  const next = await group.onShareAppMessage({ from: 'menu' }).promise;
+  assert.notEqual(next.path, panel.path);
+  assert.equal(created, 2);
+});

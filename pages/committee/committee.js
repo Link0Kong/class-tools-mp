@@ -387,8 +387,8 @@ Page(shareflow.install({
     const n = this.data.counts[tab];
     return n ? ('名单｜' + label + ' ' + n + ' 人') : ('名单｜' + label);
   },
-  _shareOpenOpts() {
-    if (!this.data.list.length) { util.toast('名单还没加载出来'); return null; }
+  _shareOpenOpts(silent) {
+    if (!this.data.list.length) { if (!silent) util.toast('名单还没加载出来'); return null; }
     return {
       title: this._shareTitle(),
       posterOpt: {

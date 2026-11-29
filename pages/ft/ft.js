@@ -455,8 +455,8 @@ Page(shareflow.install({
     this.setData({ res: res });
     canvas.exportAndSave(this, '#card', this._sharePosterOpt());
   },
-  _shareOpenOpts() {
-    if (!this.hasAny(this.data.form)) { util.toast('先填写成绩'); return null; }
+  _shareOpenOpts(silent) {
+    if (!this.hasAny(this.data.form)) { if (!silent) util.toast('先填写成绩'); return null; }
     const res = this.data.res || fit.ftCalc(this.saveInput());
     this.setData({ res: res });
     return {

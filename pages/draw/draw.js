@@ -612,8 +612,8 @@ Page(shareflow.install({
     return { title: title, path: '/pages/draw/draw', query: '' };
   },
   // 2026-11-20 分享弹层：5:4 卡片封面 + 完整导出长图（图片分享）
-  _shareOpenOpts() {
-    if (!(this.data.rows || []).length) { util.toast('先抽签再分享'); return null; }
+  _shareOpenOpts(silent) {
+    if (!(this.data.rows || []).length) { if (!silent) util.toast('先抽签再分享'); return null; }
     const st = flow.getFlow().draw || {};
     return {
       title: this._shareInfo().title,

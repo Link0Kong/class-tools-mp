@@ -36,20 +36,21 @@ function from(opts) {
 
 function prepare(page, entry) {
   const route = entry.route || (entry.route = {});
-  if (route.id && route.expires > Date.now()) return;
-  if (route.pending) return;
-  route.pending = true;
+  if (route.id && route.expires > Date.now()) return Promise.resolve(route.id);
+  if (route.job) return route.job;
   route.id = '';
   page.setData({ shareRouteState: 'pending' });
-  cloud.resultShareCreate(entry.snapshot).then(result => {
+  route.job = cloud.resultShareCreate(entry.snapshot).then(result => {
     const r = result.data || {};
-    route.pending = false;
+    route.job = null;
     if (r.ok && ID.test(r.id)) {
       route.id = r.id;
       route.expires = Date.parse(r.expiresAt);
     }
     if (!page._dead && page._shareEntry === entry) page.setData({ shareRouteState: route.id ? 'ready' : 'error' });
+    return route.id;
   });
+  return route.job;
 }
 
 function path(entry) {

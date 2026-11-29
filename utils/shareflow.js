@@ -112,7 +112,7 @@ function prepare(page, opts, show) {
       sharePosterPending: false, shareCardPending: false, shareHasPoster: !!opts.posterOpt
     } };
     page._shareEntry = entry;
-    if (opts.result) entry.snapshot = resultshare.from(opts);
+    if (opts.result) entry.snapshot = opts.result;
     if (entry.snapshot) page.setData({ shareRouteState: '' });
   }
   function run(field, pending, render) {
@@ -131,8 +131,8 @@ function prepare(page, opts, show) {
     ? renderPoster(page, opts.cardCanvas || 'shareCanvas', opts.cardDraw)
     : renderCard(page, opts.cardCanvas, opts.view));
   page.setData(Object.assign({}, entry.data, show ? { shareSheet: true } : {}));
-  if (show && entry.snapshot) {
-    resultshare.prepare(page, entry);
+  if (entry.snapshot) {
+    if (show) resultshare.prepare(page, entry);
     if (!entry.timeline && !entry.jobs.timeline) {
       entry.jobs.timeline = renderCard(page, opts.cardCanvas, opts.view, true).then(path => {
         delete entry.jobs.timeline;
@@ -143,10 +143,16 @@ function prepare(page, opts, show) {
   return entry;
 }
 
+function resultOptions(opts) {
+  if (!opts) return null;
+  const result = resultshare.from(opts);
+  const key = JSON.stringify([sharecard.signature(opts.view), Object.assign({}, result, { foot: '', rec: '' })]);
+  return Object.assign({}, opts, { result, key });
+}
+
 function open(page, opts) {
   if (page && page.data.shareSheet && (!opts || !opts.key)) return;
-  if (opts && page.shareResult) opts.result = true;
-  return prepare(page, opts, true);
+  return prepare(page, page && page.shareResult ? resultOptions(opts) : opts, true);
 }
 
 function close(page) {
@@ -198,15 +204,31 @@ function install(def) {
     def.onShow = function () { if (!this._sharingRedirect && show) show.apply(this, arguments); };
     def.onHide = function () { if (!this._sharingRedirect && hide) hide.apply(this, arguments); };
     const message = def.onShareAppMessage, timeline = def.onShareTimeline;
+    function currentEntry(page) {
+      if (page._sharingRedirect) return null;
+      if (page.data.shareSheet && page._shareEntry) return page._shareEntry;
+      const opts = resultOptions(page._shareOpenOpts(true));
+      return opts ? prepare(page, opts, false) : null;
+    }
     def.onShareAppMessage = function () {
-      if (this.data.shareSheet && this._shareEntry && this._shareEntry.snapshot) return resultshare.message(this._shareEntry);
-      return message.apply(this, arguments);
+      const entry = currentEntry(this);
+      if (!entry) return message.apply(this, arguments);
+      const target = resultshare.path(entry);
+      if (target) return resultshare.message(entry);
+      return Object.assign({}, share.message(), {
+        promise: resultshare.prepare(this, entry).then(() => resultshare.message(entry))
+      });
     };
     def.onShareTimeline = function () {
-      const entry = this.data.shareSheet && this._shareEntry;
-      const target = resultshare.path(entry);
-      if (target) return { title: entry.opts.title, query: 'rs=' + entry.route.id, ...(entry.timeline ? { imageUrl: entry.timeline } : {}) };
-      return timeline.apply(this, arguments);
+      const entry = currentEntry(this);
+      if (!entry) return timeline.apply(this, arguments);
+      function content() {
+        return resultshare.path(entry)
+          ? { title: entry.opts.title, query: 'rs=' + entry.route.id, ...(entry.timeline ? { imageUrl: entry.timeline } : {}) }
+          : { title: '班级工具站', query: '' };
+      }
+      if (resultshare.path(entry) || !share.sdkAtLeast(3, 12)) return content();
+      return Object.assign({}, content(), { promise: resultshare.prepare(this, entry).then(content) });
     };
   }
   const unload = def.onUnload;

@@ -1071,14 +1071,14 @@ Page(shareflow.install({
       return q.length <= 900 ? q : '';
     } catch (e) { return ''; }
   },
-  _shareOpenOpts() {
+  _shareOpenOpts(silent) {
     const detail = this.data.detail;
     const time = util.timeStr();
     if (detail.show && detail.task) {
       return this._detailShareOpts(detail.task);
     }
     const open = this.data.tasks || [], done = this.data.doneTasks || [];
-    if (!open.length && !done.length) { util.toast('任务列表是空的'); return null; }
+    if (!open.length && !done.length) { if (!silent) util.toast('任务列表是空的'); return null; }
     return {
       title: '我的任务 · 未完成 ' + open.length + ' 条',
       view: sharecard.buildTaskView({ open: open, done: done, nick: identity.name(), time: time }),

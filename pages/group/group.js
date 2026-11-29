@@ -403,8 +403,8 @@ Page(shareflow.install({
     if (!this.data.groups.length) { util.toast('先分组再分享'); return; }
     canvas.exportAndSave(this, '#card', this._sharePosterOpt());
   },
-  _shareOpenOpts() {
-    if (!this.data.groups.length) { util.toast('先分组再分享'); return null; }
+  _shareOpenOpts(silent) {
+    if (!this.data.groups.length) { if (!silent) util.toast('先分组再分享'); return null; }
     return {
       title: this._shareTitle(),
       view: sharecard.buildGroupView({ groups: this.data.groups, cfg: this.data.cfg || {}, time: util.timeStr() }),
