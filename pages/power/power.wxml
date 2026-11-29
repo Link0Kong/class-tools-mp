@@ -130,8 +130,13 @@
         <view class="pw-tile-l">{{item.label}}<text class="pw-tile-ref" wx:if="{{item.ref}}">参考</text><text class="pw-tile-exp" wx:if="{{item.btn}}">›</text></view>
         <view class="pw-tile-v">{{item.value}}<text class="pw-tile-u" wx:if="{{item.unit}}">{{item.unit}}</text></view>
         <view class="pw-tile-s" wx:if="{{item.sub}}">{{item.sub}}</view>
-        <!-- 自然周期同期比较（独立一行完整显示，对齐网页 / 安卓 v4.55；不再拼进单行副标） -->
-        <view class="pw-tile-cmp {{item.cmpUp ? 'pw-tile-cmp--up' : 'pw-tile-cmp--down'}}" wx:if="{{item.cmp}}">{{item.cmp}}</view>
+        <!-- 自然周期同期比较（2026-11-29 v2）：独立一行完整显示；基准（今日/本周/本月已用度数）
+             用次要色弱化，百分比沿用原涨跌色；取数完成仍不可比时显示弱提示（不整行消失）。 -->
+        <view class="pw-tile-cmp {{item.cmpUp ? 'pw-tile-cmp--up' : 'pw-tile-cmp--down'}}" wx:if="{{item.cmp}}" aria-label="{{item.cmp}}">
+          <text class="pw-tile-cmp-b" wx:if="{{item.cmpBasis}}">{{item.cmpBasis}} · </text>
+          <text class="pw-tile-cmp-p">{{item.cmpPct}}</text>
+        </view>
+        <view class="pw-tile-cmp pw-tile-cmp--none" wx:elif="{{item.cmpNone}}">同期数据不足</view>
       </view>
       <!-- 计费规则条（满宽，与 web #pwBill 同文案/同口径；放在电量统计 tiles 区末尾） -->
       <view class="pw-bill" wx:if="{{bill}}">

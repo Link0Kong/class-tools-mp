@@ -1,5 +1,17 @@
 # 版本记录
 
+## 2026-11-29 · 电费「同期比较」v2（源码就绪；未上传发布；VERSION 仍 2.1.3）
+
+> 与网页 v2 修复同一口径（规格 `web/tools/tests/power_compare_spec.md`）：徽标自带比较基准、有效性守卫、不可比弱提示、30 天档分片取数。
+
+- **有效性守卫**（`utils/power.js`）：删除旧 `cmpCoverage`（窗口内首末点跨度 ≥35%），新增 `cmpGapTol`/`cmpWindowOk`：最短窗口 24h ≥2h、7d ≥12h、30d ≥48h；两侧窗口各 ≥2 采样；`gapTol = max(1h, 3×中位采样间隔)`（中位数取该档整个比较取数窗口），首末点贴合窗口起终点且中间无超限断档；用电下限本期 ≥0.05 度、上一周期 ≥0.10 度（旧 0.01）。任一不满足 → `naturalCompare` 返回 `null` / 页面不显示百分比。
+- **徽标自带基准**（`utils/power.js` `naturalCompare`/`tilesOf` + `pages/power/power.wxml`/`power.wxss`）：比较文案改为 `今日 2.98 度 · 较昨日同期 +7%`（7d=本周、30d=本月，度数 2 位小数）；`tilesOf` 额外输出 `cmpBasis`（基准）与 `cmpPct`（百分比），基准用次要色 `--md-on-surface-variant` 弱化，百分比沿用原涨跌配色；比较行样式与窗口定义不变。
+- **不可比提示**：新增 `cmpHint(ownPts, cmpPts, fetching)`；取数完成仍不可比时 `tilesOf` 输出 `cmpNone`，页面显示弱提示「同期数据不足」，不再整行静默消失；取数在途 / 本档无数据 / 比较窗口为空时不显示。
+- **30 天档分片取数**（`utils/cloud.js` `powerHistory`）：窗口 >30 天（70d）时按 30 天切片分别请求 `select=ts,quantity&roomverify=eq.<rv>&ts=gte.<片起>&ts=lt.<片止>&order=ts.asc&limit=2000`（70d → 3 次），按时间升序拼接后按北京时间半小时刻度去重（同刻度保留离刻度最近的采样），结果写回原 5 分钟缓存（`rv|range` 键与 `{list,at}` 结构不变）；14d/30d 仍单请求，请求契约不新增参数。
+- **顺带修复**：页面 `load` 在比较窗口命中 5 分钟缓存（`arr[2]` 为 null）时把缓存并入 `_histCmp`，避免新页面实例把可用比较窗口误判为空。
+- **测试**：`node tests/v3_power_diag_tests.js` **71 passed / 0 failed**（新增 4 条：守卫/文案/弱提示、75 天历史→30d 显示且 70d 分片 3 次、`powerHistory` 70d 分片+去重+缓存、断采 12h 弱提示；同步更新既有 70d 请求数断言）；`node tests/appearance_unit_tests.js` **14 passed / 0 failed**；`node tests/unit.js` **618 passed / 0 failed**；`node tests/sync_contract_test.js` **35 passed / 0 failed**。
+- **未改**：窗口定义、tile 数值语义、数据契约、VERSION（仍 2.1.3）；30 天档取上月数据依赖 `power_history` 保留 75 天（采集侧 `HISTORY_KEEP_DAYS=75` 已改，需部署后才能在线上生效）。
+
 ## 2026-11-29 · 小程序分享图片与只读快照
 
 - 课表可发送当前周或当前日的完整 PNG。课程与页面共用节次、列宽、连堂位置、冲突分列和浅深色板，导出会按长文字增加对应节次高度。

@@ -469,10 +469,15 @@ module.exports.run = async function (test) {
     const pwWxml = src('pages/power/power.wxml');
     assert.ok(/pw-tile-cmp/.test(pwWxml), '区间用电 tile 独立比较行');
     assert.ok(/item\.cmp\b/.test(pwWxml) && /trend\.rechargeTotalText/.test(pwWxml), '比较行与充值图例绑定');
+    assert.ok(/item\.cmpBasis/.test(pwWxml) && /item\.cmpPct/.test(pwWxml), '2026-11-29 v2：比较行基准（今日/本周/本月）与百分比分段渲染');
+    assert.ok(/同期数据不足/.test(pwWxml) && /item\.cmpNone/.test(pwWxml), 'v2：不可比时弱提示「同期数据不足」（不整行消失）');
     assert.ok(/\.pw-tile-cmp--up/.test(src('pages/power/power.wxss')) && /\.pw-tile-cmp--down/.test(src('pages/power/power.wxss')),
       '比较行正负配色');
+    assert.ok(/\.pw-tile-cmp-b/.test(src('pages/power/power.wxss')) && /\.pw-tile-cmp--none/.test(src('pages/power/power.wxss')),
+      'v2：基准/弱提示用次要色弱化');
     const pwJs = src('utils/power.js');
-    assert.ok(/cmp:\s*cmpText,\s*cmpUp:\s*cmpUp/.test(pwJs), 'tilesOf 输出 cmp/cmpUp');
+    assert.ok(/cmp:\s*cmpText,\s*cmpUp:\s*cmpUp,\s*cmpBasis:\s*cmpBasis,\s*cmpPct:\s*cmpPct,\s*cmpNone:\s*cmpNone/.test(pwJs),
+      'tilesOf 输出 cmp/cmpUp/cmpBasis/cmpPct/cmpNone');
     assert.ok(/rechargeTotalText:\s*tl\.recharge/.test(src('pages/power/power.js')), '页面 trend 提供充值累计文案');
   });
 };

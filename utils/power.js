@@ -209,7 +209,8 @@ function rangeKeys() { return RANGES.map(function (r) { return r.k; }); }
  * ① 13/16 号楼隐藏 24h 档（showRange/rangesOfBuilding/normRangeForBuilding；内部 24h 数据仍拉取，仅用于日更检测/估算）；
  * ② 电费比较改「自然周期同期」：24h→较昨日同期、7d→较上周同期、30d→较上月同期；
  *    比较所需更长窗口（隐藏取数窗口，不进 RANGES）：24h→7d、7d(实时)→14d、7d(慢频)→30d、30d→70d；
- *    两周期采样覆盖均≥窗口 35% 才显示（历史不足不硬凑）；当前周期用电用窗口内真实采样下降累计（不插值）。
+ *    2026-11-29 v2：有效性按「最短窗口 + 两侧 ≥2 采样 + 首末点贴合 + 断档容忍 + 最小用电」判定
+ *    （cmpWindowOk/cmpGapTol），历史不足/断采不硬凑；当前周期用电用窗口内真实采样下降累计（不插值）。
  */
 const CMP_LABEL = { '24h': '较昨日同期', '7d': '较上周同期', '30d': '较上月同期' };
 const CMP_TITLE = {
@@ -217,6 +218,14 @@ const CMP_TITLE = {
   '7d': '本周一至现在 对比 上周同一时段',
   '30d': '本月 1 日至现在 对比 上月同期'
 };
+/* 2026-11-29 同期比较 v2（规格 web/tools/tests/power_compare_spec.md）：
+   ① 徽标自带基准（今日/本周/本月已用度数），与网页 PW_CMP_BASIS 同文案；
+   ② 有效性守卫：最短窗口 + 首末点贴合 + 断档容忍 + 最小用电，替代旧「窗口内首末点跨度 ≥35%」；
+   常量与网页 PW_CMP_MIN_SPAN/PW_CMP_MIN_CUR/PW_CMP_MIN_PREV 同值，五端一致。 */
+const CMP_BASIS = { '24h': '今日', '7d': '本周', '30d': '本月' };
+const CMP_MIN_SPAN = { '24h': 2 * 3600e3, '7d': 12 * 3600e3, '30d': 48 * 3600e3 };
+const CMP_MIN_CUR = 0.05;
+const CMP_MIN_PREV = 0.10;
 // 楼栋是否提供该档位：13/16 号楼不提供 24h
 function showRange(building, k) { return !(isSlowBuilding(building) && String(k) === '24h'); }
 function rangesOfBuilding(building) {
@@ -271,12 +280,29 @@ function ptsBetween(hist, start, end) {
   });
   return out;
 }
-function cmpCoverage(sub, start, end) {
-  if (!sub || sub.length < 2) return false;
-  const dur = Math.max(1, end - start);
-  return (sub[sub.length - 1].t - sub[0].t) >= dur * 0.35;   // 历史残缺（如只积累几天）时不硬凑上一周期
+function cmpGapTol(src) {
+  const gaps = [];
+  for (let i = 1; src && i < src.length; i++) {
+    const d = src[i].t - src[i - 1].t;
+    if (d > 0) gaps.push(d);
+  }
+  if (!gaps.length) return 3600e3;
+  gaps.sort(function (a, b) { return a - b; });
+  return Math.max(3600e3, 3 * gaps[Math.floor(gaps.length / 2)]);
 }
-// 自然周期同期比较：hist 为比较取数窗口（7d/14d/30d/70d）的采样；返回 {pct,label,title,cur,prev} 或 null
+// 窗口有效性（2026-11-29 v2，与网页 cmpWindowOk 同口径；替代旧 cmpCoverage 的 35% 跨度判定）：
+// 窗口长度 ≥ 该档下限、窗口内 ≥2 采样、首点贴窗口起点、末点贴窗口终点、中间没有 > gapTol 的断档。
+// 旧判定不看起点：今天断采 12h（只覆盖 7.5/19.5h）仍会硬比，故删除。
+function cmpWindowOk(sub, start, end, range, src) {
+  if (!sub || sub.length < 2) return false;
+  if ((end - start) < (CMP_MIN_SPAN[range] || 0)) return false;
+  const tol = cmpGapTol(src);
+  if (sub[0].t - start > tol) return false;
+  if (end - sub[sub.length - 1].t > tol) return false;
+  for (let i = 1; i < sub.length; i++) if (sub[i].t - sub[i - 1].t > tol) return false;
+  return true;
+}
+// 自然周期同期比较：hist 为比较取数窗口（7d/14d/30d/70d）的采样；返回 {pct,basis,label,title,cur,prev} 或 null
 function naturalCompare(range, hist, nowMs) {
   try {
     range = rangeMeta(range).k;
@@ -285,15 +311,25 @@ function naturalCompare(range, hist, nowMs) {
     const w = naturalWindows(range, nowMs);
     const curPts = ptsBetween(src, w.cur[0], w.cur[1]);
     const prevPts = ptsBetween(src, w.prev[0], w.prev[1]);
-    if (!cmpCoverage(curPts, w.cur[0], w.cur[1])) return null;
-    if (!cmpCoverage(prevPts, w.prev[0], w.prev[1])) return null;
+    if (!cmpWindowOk(curPts, w.cur[0], w.cur[1], range, src)) return null;
+    if (!cmpWindowOk(prevPts, w.prev[0], w.prev[1], range, src)) return null;
     const cur = deriveRange(curPts, null);
     const prev = deriveRange(prevPts, null);
-    if (!(cur.drop > 0.01) || !(prev.drop > 0.01)) return null;
+    if (!(cur.drop >= CMP_MIN_CUR) || !(prev.drop >= CMP_MIN_PREV)) return null;
     const pct = (cur.drop - prev.drop) / prev.drop * 100;
     if (!isFinite(pct)) return null;
-    return { pct: pct, cur: cur.drop, prev: prev.drop, label: CMP_LABEL[range] || '较同期', title: CMP_TITLE[range] || '' };
+    return {
+      pct: pct, cur: cur.drop, prev: prev.drop,
+      basis: (CMP_BASIS[range] || '本期') + ' ' + fmtQ(cur.drop) + ' 度',
+      label: CMP_LABEL[range] || '较同期', title: CMP_TITLE[range] || ''
+    };
   } catch (e) { return null; }
+}
+// 取数完成仍不可比（naturalCompare 返回 null）→ 弱提示「同期数据不足」（与网页 POWER.cmpHint 同口径）：
+// 本档已有 ≥2 采样、比较窗口已取到 ≥2 采样、且当前不在取数中；取数在途 / 本档无数据 / 取数失败为空时不提示。
+function cmpHint(ownPts, cmpPts, fetching) {
+  if (fetching) return false;
+  return !!((ownPts && ownPts.length >= 2) && (cmpPts && cmpPts.length >= 2));
 }
 
 // 由所选区间采样估算（与网站 deriveRange 同公式）：累计下降（忽略充值上升）、窗口小时、日均、可用天数、
@@ -636,7 +672,9 @@ function changeDots(points) {
 // v13（规格 §3）：慢频房（est.slow）①「参考」只按 est.ref（且 valid）显示；②该区间无下降 → sub「该区间无更新」；
 //   ④优先用调用方传入的 30d 跨区间 lastRecharge；未传入时慢频房回退 est.lastRecharge、实时房回退区间 lastUp。
 // 2026-11-21：④值显示本次**充值量** `+delta`（度），不再显示充值后余额 reset；delta 非法/≤0 视为无记录。
-function tilesOf(row, est, dRange, meta, low, slow, cmp, lastRecharge) {
+// 2026-11-29 同期比较 v2：②比较行自带基准「今日 2.98 度 · 较昨日同期 +7%」（basis 弱化由 WXML/CSS 分色）；
+//   取数完成仍不可比时 showCmpHint=true → cmpNone 弱提示「同期数据不足」（不再整行静默消失）。
+function tilesOf(row, est, dRange, meta, low, slow, cmp, lastRecharge, showCmpHint) {
   const m = meta || RANGES[0];
   const dR = dRange || null;
   const has = !!row;
@@ -649,12 +687,19 @@ function tilesOf(row, est, dRange, meta, low, slow, cmp, lastRecharge) {
   const useSub = (isSlow && !hasDrop && dR) ? '该区间无更新' : '';
   // 增量 43 / 2026-11-15（对齐网页 OPTIM V2 #5 与安卓 v4.55）：自然周期同期比较改为**独立一行**，
   // 不再拼进 tile 副标（单行 nowrap + ellipsis 会截断「较昨日/上周/上月同期」）。
-  // 仅当前区间有真实下降且同期可算（覆盖不足时 naturalCompare 返回 null）才显示；pct>=0 视为用电变多。
+  // 仅当前区间有真实下降且同期可算（守卫不通过时 naturalCompare 返回 null）才显示；pct>=0 视为用电变多。
   let cmpText = '';
   let cmpUp = false;
+  let cmpBasis = '';
+  let cmpPct = '';
+  let cmpNone = false;
   if (hasDrop && cmp && cmp.pct != null && isFinite(cmp.pct)) {
-    cmpText = (cmp.label || '较同期') + ' ' + (cmp.pct >= 0 ? '+' : '') + Math.round(cmp.pct) + '%';
+    cmpBasis = cmp.basis || '';
+    cmpPct = (cmp.label || '较同期') + ' ' + (cmp.pct >= 0 ? '+' : '') + Math.round(cmp.pct) + '%';
+    cmpText = (cmpBasis ? cmpBasis + ' · ' : '') + cmpPct;
     cmpUp = cmp.pct >= 0;
+  } else if (showCmpHint === true) {
+    cmpNone = true;                  // 取数完成仍不可比 → 弱提示（页面仅在非取数中传 true）
   }
   // 上次充值（跨区间）：优先用调用方传入的 30d 全量结果（切 24h/7d/30d 不变）；
   // 未传入（30d 缺失/旧预览调用）→ 慢频房 est.lastRecharge，实时房所选区间 dR.lastUp（向后兼容）。
@@ -664,7 +709,7 @@ function tilesOf(row, est, dRange, meta, low, slow, cmp, lastRecharge) {
   return [
     // 「参考」：慢频房只按 est.ref（且有效）；实时房沿用原规则（24h 慢更新标记且估算有效，web 同规则）
     { key: 'days', label: '估算可用', value: days, unit: '天', sub: sub, hi: true, ref: isSlow ? !!(est && est.valid && est.ref) : !!(slow && days !== '—') },
-    { key: 'use', label: m.tile, value: use, unit: '度', sub: useSub, cmp: cmpText, cmpUp: cmpUp, hi: false },
+    { key: 'use', label: m.tile, value: use, unit: '度', sub: useSub, cmp: cmpText, cmpUp: cmpUp, cmpBasis: cmpBasis, cmpPct: cmpPct, cmpNone: cmpNone, hi: false },
     { key: 'threshold', label: '低电阈值', value: String(l), unit: '度', hi: false, btn: true },
     {
       key: 'recharge', label: '上次充值',
@@ -843,10 +888,12 @@ module.exports = {
   ARC_DAYS: ARC_DAYS, ARC_MIN: ARC_MIN, ARC_FALLBACK: ARC_FALLBACK,
   TREND_MAX: TREND_MAX, TREND_LIMIT: TREND_LIMIT, BLDS: BLDS, ROOMS: ROOMS, RANGES: RANGES,
   rangeMeta: rangeMeta, rangeKeys: rangeKeys, xLabel: xLabel, trendLimit: trendLimit,
-  // 增量 43：13/16 隐藏 24h + 自然周期同期比较（与网页增量 42 同口径）
-  CMP_LABEL: CMP_LABEL, CMP_TITLE: CMP_TITLE,
+  // 增量 43：13/16 隐藏 24h + 自然周期同期比较（与网页增量 42 同口径）；v2 用最短窗口/断档守卫
+  CMP_LABEL: CMP_LABEL, CMP_TITLE: CMP_TITLE, CMP_BASIS: CMP_BASIS,
+  CMP_MIN_SPAN: CMP_MIN_SPAN, CMP_MIN_CUR: CMP_MIN_CUR, CMP_MIN_PREV: CMP_MIN_PREV,
   showRange: showRange, rangesOfBuilding: rangesOfBuilding, normRangeForBuilding: normRangeForBuilding,
-  cmpSourceKey: cmpSourceKey, naturalWindows: naturalWindows, ptsBetween: ptsBetween, cmpCoverage: cmpCoverage, naturalCompare: naturalCompare,
+  cmpSourceKey: cmpSourceKey, naturalWindows: naturalWindows, ptsBetween: ptsBetween,
+  cmpGapTol: cmpGapTol, cmpWindowOk: cmpWindowOk, cmpHint: cmpHint, naturalCompare: naturalCompare,
   chartWidth: chartWidth, xticksWindow: xticksWindow, fallbackContainerW: fallbackContainerW,
   catOf: catOf, normalizeSel: normalizeSel, labelOf: labelOf, buildingOf: buildingOf,
   roomsOfBuilding: roomsOfBuilding, rvOf: rvOf,

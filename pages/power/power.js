@@ -436,8 +436,10 @@ Page({
       const h30 = power.normalizeHistory(rng === '30d' ? r.hist : arr[1]);
       if (h30.length || !this._hist30.length) this._hist30 = h30;
       // 增量 43：比较取数窗口（14d/70d；7d/30d 走已拉窗口）——失败保留上次，不阻塞主渲染
+      // 2026-11-29：缓存已新鲜（needCmp=false，arr[2] 为 null）时也要把缓存并入 _histCmp，
+      // 否则新页面实例首次渲染拿不到比较窗口，会误判为「同期数据不足」。
       if (cmpKey && cmpKey !== '7d' && cmpKey !== '30d') {
-        const hc = power.normalizeHistory(arr[2]);
+        const hc = power.normalizeHistory(needCmp ? arr[2] : cloud.powerHistCached(rv, cmpKey));
         if (hc.length || !this._histCmp.length) this._histCmp = hc;
       }
       this._renderWhenReady();
@@ -489,11 +491,16 @@ Page({
     // v13（规格 §1.3/§1.5）：13/16 号楼 = 慢频（按真实变化点统计）；23A/23B = 实时（24h/7d 双窗口，§1.4 守卫）。
     // 数据覆盖：慢频楼栋 24h 变化 ≥6 次说明网关已提速 → 自动按实时口径，避免慢口径把高频变化当噪声。
     const slowRoom = power.isSlowRoom(this.data.sel, hist24);
-    // 增量 43：自然周期同期比较（24h→昨日/7d→上周/30d→上月同期；覆盖不足/历史不足时 null → 不显示）
+    // 增量 43：自然周期同期比较（24h→昨日/7d→上周/30d→上月同期；守卫不通过/历史不足时 null → 不显示百分比）
     // 取数窗口与 load 一致按楼栋判定：7d 慢楼栋用已预取的 30d、实时楼栋用 14d；30d 用 70d。
     const cmpKey = power.cmpSourceKey(rng, power.isSlowBuilding(power.buildingOf(this.data.sel)));
     const cmpHist = cmpKey === '7d' ? hist7 : (cmpKey === '30d' ? hist30 : (this._histCmp || []));
     const cmp = cmpKey ? power.naturalCompare(rng, cmpHist, Date.now()) : null;
+    // 2026-11-29 v2：取数完成仍不可比 → 弱提示「同期数据不足」（不再整行静默消失）；
+    // 取数在途 / 本档无数据 / 比较窗口为空（失败/无历史）时不提示，避免闪烁。
+    const cmpNone = (!cmp && cmpKey)
+      ? power.cmpHint(histRange, cmpHist, !!this._loading)
+      : false;
     const est = slowRoom
       ? power.estimateSlow(hist30, row)                     // 30d 缓存；未加载完 → valid=false（数据积累中）
       : power.estimate(hist24, hist7, row);                 // 实时房：保留现有双窗口 + §1.4 守卫
@@ -567,7 +574,7 @@ Page({
       gaugeStyle: ringStyle(arcs, st),
       updText: updText,
       trend: trend,
-      tiles: power.tilesOf(row, est, dRange, meta, low, slowOn, cmp, crossRecharge),
+      tiles: power.tilesOf(row, est, dRange, meta, low, slowOn, cmp, crossRecharge, cmpNone),
       bill: power.billOf(dRange, waterUtil.roomOf(store.get().water, this.data.sel).p),
       lowOn: power.lowOn(row, low),
       lowText: power.lowText(row, est),

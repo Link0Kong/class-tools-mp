@@ -1052,6 +1052,86 @@ function run(test) {
       assert.strictEqual(pw.tilesOf(row, est, { drop: null, recharge: false, lastUp: null }, pw.rangeMeta('7d'), 30, false, { pct: 50, label: '较上周同期' })[1].cmp, '', '本区间无下降 → 不显示比较行');
     });
 
+    await test('power 增量 43 v2：同期比较有效性守卫（最短窗口/断采/最小用电）+ 徽标自带基准 + 弱提示', function () {
+      purge();
+      const pw = R('utils/power.js');
+      const day = 86400e3;
+      const now = Date.parse('2026-11-29T20:00:00+08:00');
+      const today0 = Date.parse('2026-11-29T00:00:00+08:00');
+      const week0 = Date.parse('2026-11-23T00:00:00+08:00');   // 本周一
+      const month0 = Date.parse('2026-11-01T00:00:00+08:00');
+      const pm0 = Date.parse('2026-10-01T00:00:00+08:00');
+      function rateAt(t) {
+        if (t >= today0) return 0.20;
+        if (t >= today0 - day) return 0.10;
+        if (t >= week0) return 0.15;
+        if (t >= week0 - 7 * day) return 0.10;
+        if (t >= month0) return 0.12;
+        if (t >= pm0) return 0.08;
+        return 0.10;
+      }
+      function mkHist(days, stepMs, skip) {
+        const out = [];
+        let q = 1000;
+        for (let t = now - days * day; t <= now; t += stepMs) {
+          if (!(skip && skip(t))) out.push({ q: Math.round(q * 100) / 100, t: t });
+          q -= rateAt(t);
+        }
+        return out;
+      }
+      // 常量与网页 PW_CMP_MIN_* 同值（五端口径）
+      assert.strictEqual(pw.CMP_MIN_CUR, 0.05);
+      assert.strictEqual(pw.CMP_MIN_PREV, 0.10);
+      assert.deepStrictEqual(pw.CMP_MIN_SPAN, { '24h': 7200e3, '7d': 43200e3, '30d': 172800e3 });
+      assert.deepStrictEqual(pw.CMP_BASIS, { '24h': '今日', '7d': '本周', '30d': '本月' });
+      const full = mkHist(75, 3600e3);
+      // 断档容忍 = max(1h, 3×中位间隔)：实时房 1h 中位 → 3h；慢频日更 24h 中位 → 72h（日更点不误判）
+      assert.strictEqual(pw.cmpGapTol(full), 3 * 3600e3);
+      assert.strictEqual(pw.cmpGapTol(mkHist(30, day)), 72 * 3600e3);
+      // 正常数据：24h / 30d 可比较，徽标基准含度数（2 位小数，与网页 fmtQ 一致）
+      const cmp24 = pw.naturalCompare('24h', full, now);
+      assert.ok(cmp24 && cmp24.pct > 0, '24h 正常数据应可比较：' + JSON.stringify(cmp24));
+      assert.strictEqual(cmp24.basis, '今日 ' + pw.fmtQ(cmp24.cur) + ' 度');
+      assert.ok(/^今日 \d+\.\d\d 度$/.test(cmp24.basis), '基准=今日 X.XX 度：' + cmp24.basis);
+      const cmp30 = pw.naturalCompare('30d', full, now);
+      assert.ok(cmp30 && cmp30.basis.indexOf('本月 ') === 0, '30d 基准=本月 X.XX 度：' + JSON.stringify(cmp30));
+      // 展示文案：今日 X 度 · 较昨日同期 +N%（基准与百分比分段，供 WXML 弱化基准）
+      const row = pw.normalizeRow({ id: 'x', quantity: 90, unit: '度', updated_at: '2026-11-29T19:00:00+08:00' });
+      const est = { valid: true, rate: 10, days: 9, ref: false, slow: false };
+      const dR = { drop: 4, recharge: false, lastUp: null };
+      const tiles = pw.tilesOf(row, est, dR, pw.rangeMeta('24h'), 30, false, cmp24, null);
+      assert.ok(/^今日 \d+\.\d\d 度 · 较昨日同期 \+\d+%$/.test(tiles[1].cmp), '比较行自带基准：' + tiles[1].cmp);
+      assert.strictEqual(tiles[1].cmpBasis, cmp24.basis);
+      assert.strictEqual(tiles[1].cmpPct, '较昨日同期 +' + Math.round(cmp24.pct) + '%');
+      assert.strictEqual(tiles[1].cmpUp, true);
+      // 最短窗口：00:30 的 24h（0.5h <2h）、周一 09:00 的 7d（9h <12h）→ 不显示
+      assert.strictEqual(pw.naturalCompare('24h', full, today0 + 1800e3), null, '00:30 的 24h 窗口 <2h → 不显示');
+      assert.strictEqual(pw.naturalCompare('7d', full, week0 + 9 * 3600e3), null, '周一 09:00 的 7d 窗口 <12h → 不显示');
+      // 今日断采 12h（12:00 前无采样）→ 不显示（旧口径 7.5/19.5h≈0.38 覆盖会硬比）
+      const gapped = mkHist(75, 3600e3, function (t) { return t >= today0 && t < today0 + 12 * 3600e3; });
+      assert.ok(pw.naturalCompare('24h', full, now), '对照：完整数据可比较');
+      assert.strictEqual(pw.naturalCompare('24h', gapped, now), null, '今日断采 12h → 不显示百分比');
+      // 最小用电：本期 <0.05 度 / 上一周期 <0.10 度 → 不显示
+      const flatCur = mkHist(75, 3600e3).map(function (p) { return (p.t >= today0) ? { q: 1000, t: p.t } : p; });
+      assert.strictEqual(pw.naturalCompare('24h', flatCur, now), null, '本期用电 <0.05 度 → 不显示');
+      const flatPrev = mkHist(75, 3600e3).map(function (p) { return (p.t >= today0 - day && p.t < today0) ? { q: 1000, t: p.t } : p; });
+      assert.strictEqual(pw.naturalCompare('24h', flatPrev, now), null, '上一周期用电 <0.10 度 → 不显示');
+      // 30 天档：只有 30 天历史 → 上一周期（上月 1 日→上月同日）取不到 → 不硬凑
+      assert.strictEqual(pw.naturalCompare('30d', mkHist(30, 3600e3), now), null, '仅 30 天历史 → 30d 不显示');
+      // 弱提示：取数完成仍不可比才提示；取数在途 / 任一侧不足 2 点不提示
+      assert.strictEqual(pw.cmpHint(full, full, false), true);
+      assert.strictEqual(pw.cmpHint(full, full, true), false, '取数在途不提示');
+      assert.strictEqual(pw.cmpHint([full[0]], full, false), false, '本档无数据不提示');
+      assert.strictEqual(pw.cmpHint(full, [full[0]], false), false, '比较窗口无数据不提示');
+      const hintTiles = pw.tilesOf(row, est, dR, pw.rangeMeta('24h'), 30, false, null, null, true);
+      assert.strictEqual(hintTiles[1].cmp, '', '不可比 → 不显示百分比');
+      assert.strictEqual(hintTiles[1].cmpNone, true, '不可比 → 「同期数据不足」弱提示');
+      assert.strictEqual(pw.tilesOf(row, est, dR, pw.rangeMeta('24h'), 30, false, null, null, false)[1].cmpNone, false);
+      // 慢频房日更（中位 24h）仍能算 7d 比较：gapTol 72h 自适应，不把日更点当断采
+      const slow7 = pw.naturalCompare('7d', mkHist(75, day), now);
+      assert.ok(slow7 && slow7.basis.indexOf('本周 ') === 0, '慢频日更 7d 仍可比较：' + JSON.stringify(slow7));
+    });
+
     await test('power：deriveRange（区间 drop/充值 lastUp）+ v5 estimate/tile1 副标/环/低电条/tile4', function () {
       purge();
       const pw = R('utils/power.js');
@@ -1622,14 +1702,14 @@ function run(test) {
       assert.strictEqual(ctx.data.trend.startLabel, '起');
       assert.strictEqual(ctx.data.trend.xTicks.length, 4);
       ctx.data.trend.xTicks.forEach(function (t) { assert.ok(/^\d\d-\d\d$/.test(t.label), '7d x 标签 MM-DD：' + t.label); });
-      // 切 30 天：30d 已随初始拉取缓存 → 仅补 70d 比较窗口（1 请求）
+      // 切 30 天：30d 已随初始拉取缓存 → 仅补 70d 比较窗口（2026-11-29 起按 30 天分片：70/40/10 → 3 请求）
       C.reqLog().length = 0;
       def.pickRange.call(ctx, { currentTarget: { dataset: { k: '30d' } } });
       await sleep(80);
-      assert.strictEqual(C.urlsOf('/power_history?').length, 1, '切 30d 仅补拉 70d 比较窗口（30d 已缓存）');
+      assert.strictEqual(C.urlsOf('/power_history?').length, 3, '切 30d 补拉 70d 比较窗口（分片 3 次，30d 已缓存）');
       const wins30 = histWindows(C.urlsOf('/power_history?')).sort(function (a, b) { return a - b; });
       assert.ok(!wins30.some(function (w) { return Math.abs(w - 30) < 0.2; }), '30d 已缓存 → 不重复请求：' + JSON.stringify(wins30));
-      assert.ok(wins30.some(function (w) { return Math.abs(w - 70) < 0.2; }), '70d 比较窗口：' + JSON.stringify(wins30));
+      assert.deepStrictEqual(wins30, [10, 40, 70], '70d 比较窗口按 30 天分片：' + JSON.stringify(wins30));
       assert.strictEqual(ctx.data.rangeTitle, '近 30 天趋势');
       assert.strictEqual(ctx.data.rangeTile, '近 30 天用电');
       assert.strictEqual(ctx.data.trend.xTicks.length, 5);
@@ -1756,8 +1836,8 @@ function run(test) {
       C.reqLog().length = 0;
       def.pickRange.call(ctx, { currentTarget: { dataset: { k: '30d' } } });
       await sleep(80);
-      assert.strictEqual(C.urlsOf('/power_history?').length, 1, '切 30d 仅补拉 70d 比较窗口（30d 已随 pull 缓存）');
-      assert.ok(Math.abs(histWindows(C.urlsOf('/power_history?'))[0] - 70) < 0.2, '70d 比较窗口');
+      assert.strictEqual(C.urlsOf('/power_history?').length, 3, '切 30d 补拉 70d 比较窗口（分片 70/40/10 → 3 次，30d 已随 pull 缓存）');
+      assert.deepStrictEqual(histWindows(C.urlsOf('/power_history?')).sort(function (a, b) { return a - b; }), [10, 40, 70], '70d 比较窗口分片');
       assert.strictEqual(ctx.data.tiles[1].label, '近 30 天用电');
       assert.strictEqual(ctx.data.tiles[1].value, '11.3');
       assert.strictEqual(ctx.data.trend.xTicks.length, 2, '30d 同样只有 2 个采样点');
@@ -1898,11 +1978,12 @@ function run(test) {
       await sleep(30);
       assert.strictEqual(ctx.data.range, '30d');
       const histReqs = C.urlsOf('/power_history?');
-      // 增量 43：30d 档 = 24h/7d/30d + 70d 比较窗口（自然周期同期）
-      assert.strictEqual(histReqs.length, 4, '30d 档 4 个请求（24h/7d/30d+70d 各一次）');
+      // 增量 43：30d 档 = 24h/7d/30d + 70d 比较窗口（自然周期同期；2026-11-29 起 70d 按 30 天分片 3 次）
+      assert.strictEqual(histReqs.length, 6, '30d 档 6 个请求（24h/7d/30d + 70d 分片 3 次）');
       const wins = histWindows(histReqs);
-      assert.strictEqual(wins.filter(function (w) { return w >= 25 && w < 60; }).length, 1, '30d 只请求一次（与选中区间去重）');
-      assert.strictEqual(wins.filter(function (w) { return w >= 60; }).length, 1, '70d 比较窗口一次');
+      assert.strictEqual(wins.filter(function (w) { return w >= 25 && w < 60; }).length, 2, '30d 只请求一次（与选中区间去重）+ 70d 第二片 40d');
+      assert.strictEqual(wins.filter(function (w) { return w >= 60; }).length, 1, '70d 第一片');
+      assert.strictEqual(wins.filter(function (w) { return w > 0 && w < 25; }).length, 3, '24h/7d + 70d 第三片 10d');
       assert.strictEqual(ctx._hist30.length, 2, '30d 档直接用 pull 的 hist 作为 30d 缓存');
       assert.strictEqual(ctx.data.tiles[0].value, '7.9');
       assert.strictEqual(ctx.data.trend.title, '近 30 天趋势');
@@ -1959,7 +2040,7 @@ function run(test) {
         return o.success({ statusCode: 200, data: [] });
       });
       function fmtCmp(cmp) {
-        return (cmp.label || '较同期') + ' ' + (cmp.pct >= 0 ? '+' : '') + Math.round(cmp.pct) + '%';
+        return (cmp.basis ? cmp.basis + ' · ' : '') + (cmp.label || '较同期') + ' ' + (cmp.pct >= 0 ? '+' : '') + Math.round(cmp.pct) + '%';
       }
       const def = loadPage('power/power');
       const ctx = ctxOf(def, { _first: true, _loading: false });
@@ -1991,14 +2072,165 @@ function run(test) {
       assert.ok(wins7.some(function (w) { return Math.abs(w - 14) < 0.2; }), '切 7d 补拉 14d 比较窗口：' + JSON.stringify(wins7));
       const exp7live = power.naturalCompare('7d', power.normalizeHistory(hist), Date.now());
       assert.strictEqual(ctx.data.tiles[1].cmp, fmtCmp(exp7live), '7d 实时房=较上周同期');
-      // 30 天：补拉 70d + 较上月同期
+      // 30 天：补拉 70d + 较上月同期（2026-11-29 起 70d 按 30 天分片 → 3 请求）
       C.reqLog().length = 0;
       def.pickRange.call(ctx, { currentTarget: { dataset: { k: '30d' } } });
       await sleep(150);
-      const wins30 = histWindows(C.urlsOf('/power_history?'));
-      assert.ok(wins30.some(function (w) { return Math.abs(w - 70) < 0.2; }), '切 30d 补拉 70d 比较窗口：' + JSON.stringify(wins30));
+      const wins30 = histWindows(C.urlsOf('/power_history?')).sort(function (a, b) { return a - b; });
+      assert.deepStrictEqual(wins30, [10, 40, 70], '切 30d 补拉 70d 比较窗口（分片 70/40/10）：' + JSON.stringify(wins30));
+      assert.strictEqual(C.urlsOf('/power_history?').length, 3, '70d 窗口分片请求 3 次');
       const exp30 = power.naturalCompare('30d', power.normalizeHistory(hist), Date.now());
       assert.strictEqual(ctx.data.tiles[1].cmp, fmtCmp(exp30), '30d=较上月同期');
+      cleanupPage(ctx);
+    });
+
+    await test('power 页 v2：75 天历史 → 30d 同期比较显示（70d 分片请求 3 次）+ 徽标带本月基准', async function () {
+      purge();
+      C.clearMem();
+      C.setIdentity(ID);
+      R('utils/store.js'); const cloud = R('utils/cloud.js'); enableCloud(cloud);
+      const power = R('utils/power.js');
+      const now = Date.now();
+      const day = 86400e3;
+      const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+      const month0 = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime();
+      // 75 天 30 分钟采样（云端保留 75 天）：本月 0.30 度/天、上月 0.10 度/天 → 30d 本期/上期均可算
+      const HIST = [];
+      let q = 500;
+      for (let t = now - 75 * day; t <= now; t += 1800e3) {
+        HIST.push({ quantity: Math.round(q * 100) / 100, ts: new Date(t).toISOString() });
+        q -= (t >= month0 ? 0.15 : 0.05);    // 本月 0.30 度/时、上月 0.10 度/时（30 分钟采样）
+      }
+      const ROW = PW_ROWS['4-23A---321'];
+      C.setReq(function (o) {
+        const u = String(o.url || '');
+        if (u.indexOf('/power_history?') >= 0) {
+          const gm = u.match(/ts=gte\.([^&]+)/), lm = u.match(/ts=lt\.([^&]+)/);
+          const a = gm ? Date.parse(decodeURIComponent(gm[1])) : 0;
+          const b = lm ? Date.parse(decodeURIComponent(lm[1])) : Infinity;
+          const list = HIST.filter(function (p) { const t = Date.parse(p.ts); return t >= a && t < b; });
+          return o.success({ statusCode: 200, data: list });
+        }
+        if (u.indexOf('/power?') >= 0) return o.success({ statusCode: 200, data: [ROW] });
+        return o.success({ statusCode: 200, data: [] });
+      });
+      C.mem['zq_power_range_v1'] = '30d';
+      const def = loadPage('power/power');
+      const ctx = ctxOf(def, { _first: true, _loading: false });
+      def.onLoad.call(ctx, {});
+      C.reqLog().length = 0;
+      await def.pick.call(ctx, '4-23A---321');
+      await sleep(120);
+      assert.strictEqual(ctx.data.state, 'ready');
+      assert.strictEqual(ctx.data.range, '30d');
+      // 70d 比较窗口 = 3 个 30 天分片（70/40/10 天起点），每片带 gte+lt+order+limit
+      const reqs = C.urlsOf('/power_history?');
+      const chunks = reqs.filter(function (r) { return /ts=lt\./.test(String(r.url)); });
+      assert.strictEqual(chunks.length, 3, '75 天历史 → 70d 窗口分片请求 3 次');
+      assert.deepStrictEqual(histWindows(chunks).sort(function (a, b) { return a - b; }), [10, 40, 70], '分片起点 70/40/10 天');
+      chunks.forEach(function (r) {
+        assert.ok(/select=ts,quantity/.test(r.url) && /ts=gte\./.test(r.url) && /ts=lt\./.test(r.url) &&
+          /order=ts\.asc/.test(r.url) && /limit=2000/.test(r.url), '分片请求契约：' + r.url);
+      });
+      const exp = power.naturalCompare('30d', power.normalizeHistory(HIST), Date.now());
+      assert.ok(exp, '75 天历史应能算出 30d 同期比较');
+      const tile = ctx.data.tiles[1];
+      assert.ok(/^本月 \d+\.\d\d 度 · 较上月同期 \+\d+%$/.test(tile.cmp), '30d 比较行带本月基准：' + tile.cmp);
+      assert.strictEqual(tile.cmp, (exp.basis + ' · 较上月同期 +' + Math.round(exp.pct) + '%'));
+      assert.strictEqual(tile.cmpBasis, exp.basis);
+      assert.strictEqual(tile.cmpNone, false);
+      cleanupPage(ctx);
+    });
+
+    await test('power v2：powerHistory 70d 分片取数（3 次 gte/lt）+ 半小时刻度去重 + 写回 5 分钟缓存', async function () {
+      purge();
+      C.clearMem();
+      C.setIdentity(ID);
+      R('utils/store.js'); const cloud = R('utils/cloud.js'); enableCloud(cloud);
+      const now = Date.now();
+      const day = 86400e3;
+      const seen = [];
+      C.setReq(function (o) {
+        const u = String(o.url || '');
+        if (u.indexOf('/power_history?') < 0) return o.success({ statusCode: 200, data: [] });
+        const gm = u.match(/ts=gte\.([^&]+)/), lm = u.match(/ts=lt\.([^&]+)/);
+        const a = Date.parse(decodeURIComponent(gm[1]));
+        const b = lm ? Date.parse(decodeURIComponent(lm[1])) : now;
+        seen.push({ a: a, b: b, url: u });
+        // 每片给同一半小时刻度两条旧采样（:00 与 :01）→ 去重只保留离刻度最近的 :00
+        const base = Math.ceil(a / 3600e3) * 3600e3;
+        return o.success({ statusCode: 200, data: [
+          { quantity: Math.round((now - base) / day), ts: new Date(base).toISOString() },
+          { quantity: 999, ts: new Date(base + 60e3).toISOString() }
+        ] });
+      });
+      const list = await cloud.powerHistory('4-23A---321', '70d');
+      assert.strictEqual(seen.length, 3, '70d 窗口 → 3 个分片请求');
+      assert.deepStrictEqual(seen.map(function (s) { return Math.round((now - s.a) / day); }).sort(function (x, y) { return x - y; }),
+        [10, 40, 70], '分片起点 70/40/10 天');
+      seen.forEach(function (s) {
+        assert.ok(s.b > s.a && s.b - s.a <= 30 * day, '每片 gte/lt 为 ≤30 天右开区间');
+        assert.ok(/select=ts,quantity/.test(s.url) && /order=ts\.asc/.test(s.url) && /limit=2000/.test(s.url), '分片请求契约');
+      });
+      assert.strictEqual(list.length, 3, '同半小时刻度去重（:01 旧采样不保留）');
+      list.forEach(function (p) {
+        assert.strictEqual(new Date(p.ts).getUTCMinutes(), 0, '保留离刻度最近的整点采样：' + p.ts);
+        assert.notStrictEqual(p.quantity, 999);
+      });
+      // 写回原 5 分钟缓存：再次取数 0 请求且内容一致（缓存键 range 不变）
+      C.reqLog().length = 0;
+      const again = await cloud.powerHistory('4-23A---321', '70d');
+      assert.strictEqual(C.reqLog().length, 0, '5 分钟缓存命中 → 0 请求');
+      assert.deepStrictEqual(again.map(function (p) { return p.ts; }), list.map(function (p) { return p.ts; }));
+      assert.ok(cloud.powerHistFresh('4-23A---321', '70d'), '缓存仍按 rv|range 记录');
+      // 14d/30d 仍单请求（不多带 ts=lt）
+      C.reqLog().length = 0;
+      await cloud.powerHistory('4-23A---321', '30d', true);
+      const reqs = C.urlsOf('/power_history?');
+      assert.strictEqual(reqs.length, 1, '30d 单请求');
+      assert.ok(!/ts=lt\./.test(String(reqs[0].url)), '30d 单请求不带 lt');
+    });
+
+    await test('power 页 v2：断采 12h → 不显示百分比 + 「同期数据不足」弱提示（不再整行消失）', async function () {
+      purge();
+      C.clearMem();
+      C.setIdentity(ID);
+      R('utils/store.js'); const cloud = R('utils/cloud.js'); enableCloud(cloud);
+      const now = Date.now();
+      const day = 86400e3;
+      // 7 天 30 分钟采样，末端断采 12h（不插值/不回填）：24h 窗口末点远离 now → 不可比
+      const HIST = [];
+      let q = 500;
+      for (let t = now - 7 * day; t <= now; t += 1800e3) {
+        if (t > now - 12 * 3600e3) continue;
+        HIST.push({ quantity: Math.round(q * 100) / 100, ts: new Date(t).toISOString() });
+        q -= 0.02;
+      }
+      const ROW = PW_ROWS['4-23A---321'];
+      C.setReq(function (o) {
+        const u = String(o.url || '');
+        if (u.indexOf('/power_history?') >= 0) {
+          const gm = u.match(/ts=gte\.([^&]+)/);
+          const a = gm ? Date.parse(decodeURIComponent(gm[1])) : 0;
+          const list = HIST.filter(function (p) { return Date.parse(p.ts) >= a; });
+          return o.success({ statusCode: 200, data: list });
+        }
+        if (u.indexOf('/power?') >= 0) return o.success({ statusCode: 200, data: [ROW] });
+        return o.success({ statusCode: 200, data: [] });
+      });
+      const def = loadPage('power/power');
+      const ctx = ctxOf(def, { _first: true, _loading: false });
+      def.onLoad.call(ctx, {});
+      await def.pick.call(ctx, '4-23A---321');
+      await sleep(120);
+      assert.strictEqual(ctx.data.state, 'ready');
+      assert.strictEqual(ctx.data.tiles[1].cmp, '', '断采 → 不显示百分比');
+      assert.strictEqual(ctx.data.tiles[1].cmpBasis, '');
+      assert.strictEqual(ctx.data.tiles[1].cmpNone, true, '取数完成仍不可比 → 弱提示「同期数据不足」');
+      // WXML 静态：弱提示与基准分段渲染
+      const wxml = fs.readFileSync(path.join(ROOT, 'pages/power/power.wxml'), 'utf8');
+      assert.ok(/同期数据不足/.test(wxml) && /item\.cmpNone/.test(wxml), '「同期数据不足」弱提示 WXML');
+      assert.ok(/item\.cmpBasis/.test(wxml) && /item\.cmpPct/.test(wxml), '比较行基准/百分比分段渲染');
       cleanupPage(ctx);
     });
 
@@ -3910,7 +4142,7 @@ function run(test) {
       assert.ok(/function slowUpdate/.test(pwJsSrc) && /SLOW_DIFF = 0\.005/.test(pwJsSrc), 'slowUpdate 纯函数（|dq|>0.005）');
       assert.ok(/pw-slow/.test(pwWxmlSrc) && /trend\.slowText/.test(pwWxmlSrc) && /pw-tile-ref/.test(pwWxmlSrc), '慢更新徽标 + tile 参考标记 WXML');
       assert.ok(/pw-slow/.test(pwWxssSrc) && /flex-wrap: wrap/.test(pwWxssSrc) && /overflow-wrap: anywhere/.test(pwWxssSrc), '慢更新徽标换行不溢出');
-      assert.ok(/slowUpdate\(hist24\)/.test(pwPageSrc) && /tilesOf\(row, est, dRange, meta, low, slowOn(?:, cmp)?(?:, crossRecharge)?\)/.test(pwPageSrc), '页面用 24h history 判慢 + tile 参考标记');
+      assert.ok(/slowUpdate\(hist24\)/.test(pwPageSrc) && /tilesOf\(row, est, dRange, meta, low, slowOn(?:, cmp)?(?:, crossRecharge)?(?:, cmpNone)?\)/.test(pwPageSrc), '页面用 24h history 判慢 + tile 参考标记');
       // v6（task-28）：取消横滑，绘图区铺满；无 scroll-view/scroll-x/横滑提示/scroll 代理
       assert.ok(!/scroll-view/.test(pwWxmlSrc), 'power 趋势不再有 scroll-view（取消横滑）');
       assert.ok(!/scroll-x|bindscroll|scroll-left/.test(pwWxmlSrc), 'power WXML 无 scroll-x/scroll 绑定');
@@ -3975,7 +4207,7 @@ function run(test) {
       assert.ok(/cloud\.powerHistory\(rv, '30d'/.test(pwPageSrc), '所有房间拉 30d history（慢频估算 + 跨区间上次充值）');
       assert.ok(/const p30 = \(rng !== '30d'\) \? cloud\.powerHistory\(rv, '30d'/.test(pwPageSrc), '30d 请求不按楼栋门控（仅 30d 档去重）');
       assert.ok(/slowRoom \? \(est\.lastRecharge \|\| null\) : power\.lastRecharge\(hist30\)/.test(pwPageSrc), '跨区间充值：慢频 est.lastRecharge / 实时 lastRecharge(hist30)');
-      assert.ok(/power\.tilesOf\(row, est, dRange, meta, low, slowOn, cmp, crossRecharge\)/.test(pwPageSrc), '跨区间结果传入 tilesOf');
+      assert.ok(/power\.tilesOf\(row, est, dRange, meta, low, slowOn, cmp, crossRecharge, cmpNone\)/.test(pwPageSrc), '跨区间结果/弱提示传入 tilesOf');
       assert.ok(/power\.estimateSlow\(hist30, row\)/.test(pwPageSrc) && /slowRoom/.test(pwPageSrc), '30d 未加载时估算降级为数据积累中');
       assert.ok(/stepSegments\(points\)/.test(pwPageSrc) && /changeDots\(points\)/.test(pwPageSrc) && /fillText\(this\._noUpd/.test(pwPageSrc), 'canvas 阶梯线 + 真实变化点 + 无更新提示文字');
       assert.ok(/近 30 天无变化/.test(pwPageSrc) && /_hist30/.test(pwPageSrc), 'hero 更新时间用 30d 真实变化点/无变化文案');

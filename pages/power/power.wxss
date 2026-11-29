@@ -193,6 +193,10 @@
 }
 .pw-tile-cmp--up { color: var(--md-tertiary); }
 .pw-tile-cmp--down { color: var(--md-secondary); }
+/* 2026-11-29 同期比较 v2：基准「今日/本周/本月 X 度」用次要色弱化，百分比沿用父级涨跌色；
+   不可比提示同为弱化次要色（不带涨跌语义）。 */
+.pw-tile-cmp-b { font-weight: 600; color: var(--md-on-surface-variant); }
+.pw-tile-cmp--none { font-weight: 600; color: var(--md-on-surface-variant); }
 /* 计费规则条：tiles 网格内满宽（grid-column 1/-1）；与 web #pwBill 同信息层级，手机优先不横向溢出 */
 .pw-bill {
   grid-column: 1 / -1; width: auto; min-width: 0; box-sizing: border-box;
