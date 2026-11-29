@@ -28,7 +28,10 @@ function from(opts) {
       blocks.push({ label: block.label || '', lines });
     }
   });
-  return { title: poster.title, sub: poster.sub || '', config: poster.config || [], blocks, foot: poster.foot || '', rec: poster.rec || '', proof: String(opts.proofId || '') };
+  const result = { title: poster.title, sub: poster.sub || '', config: poster.config || [], blocks,
+    foot: poster.foot || '', rec: poster.rec || '', proof: String(opts.proofId || '') };
+  if (Array.isArray(opts.taskSteps)) result.taskSteps = opts.taskSteps.map(String);
+  return result;
 }
 
 function prepare(page, entry) {

@@ -227,3 +227,20 @@ test('group and draw snapshots retain every result and the verifier without expo
   assert.equal(reader.data.result.proof, 'proof-fixture');
   assert.equal(reader.data.result.blocks[2].lines.length, 2);
 });
+
+
+test('single shared task can be copied once as a fresh personal task', async () => {
+  const d = device(noNetwork);
+  d.util('cloud').resultShareGet = async () => ({ data: { ok: true, expiresAt: '2099-01-01',
+    snapshot: { title: '虚构任务', taskSteps: ['复习', '整理'] } } });
+  const page = d.page('shared-result/shared-result');
+  page.onLoad({ rs: ID });
+  page.onShow();
+  await flush();
+  page.copyTask();
+  page.copyTask();
+  const copied = d.task.items().filter(x => x.title === '虚构任务');
+  assert.equal(copied.length, 1);
+  assert.equal(copied[0].done, false);
+  assert.equal(copied[0].steps.length, 2);
+});

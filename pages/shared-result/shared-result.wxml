@@ -16,6 +16,7 @@
       <view wx:if="{{item.label}}" class="t-title-m">{{item.label}}</view>
       <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="index" class="rs-row">{{line}}</view>
     </view>
+    <button wx:if="{{result.taskSteps}}" size="mini" bindtap="copyTask" disabled="{{copied}}">{{copied ? '已保存为我的任务' : '保存为我的任务'}}</button>
     <button wx:if="{{result.proof}}" size="mini" bindtap="openProof">查看抽签存证</button>
     <view class="rs-foot">{{result.foot}}<text wx:if="{{result.rec}}"> · {{result.rec}}</text></view>
   </block>

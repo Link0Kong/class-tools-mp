@@ -184,7 +184,19 @@ function draw(g, node, m, mode) {
         const by = y0 + top(b.start) + 3;
         box(bx, by, b.width, top(Math.min(m.rows.length, b.start + b.count)) - top(b.start) - 6, cover ? 5 : 12, bg);
         if (cover) {
-          if (b.width > 10) label(b.c.name, bx + 3, by + 15, 14, fg, 750, b.width - 6);
+          const size = b.c.lanes > 1 ? 12 : 14;
+          const available = b.width - 6;
+          if (available < size) return;
+          const height = top(Math.min(m.rows.length, b.start + b.count)) - top(b.start) - 6;
+          const limit = Math.max(1, Math.floor((height - 3) / (size + 2)));
+          const titles = lines(b.c.name, available, size, 750);
+          const shown = titles.slice(0, limit);
+          if (titles.length > limit) {
+            let tail = shown[shown.length - 1];
+            while (tail && g.measureText(tail + '…').width > available) tail = tail.slice(0, -1);
+            shown[shown.length - 1] = tail + '…';
+          }
+          shown.forEach((t, j) => label(t, bx + 3, by + size + 2 + j * (size + 2), size, fg, 750));
           return;
         }
         const tx = bx + 5;

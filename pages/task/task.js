@@ -1097,7 +1097,7 @@ Page(shareflow.install({
       return { label: (s.done ? '✓ 步骤 ' : '步骤 ') + (i + 1), text: s.text };
     });
     return {
-      title: d.title, taskQuery: this._shareTaskQuery(d),
+      title: d.title, taskQuery: this._shareTaskQuery(d), taskSteps: (d.steps || []).map(step => step.text),
       posterOpt: {
         title: d.title, sub: [d.listName, d.dueText, d.done ? '已完成' : '未完成'].filter(Boolean).join(' · '),
         blocks: (d.steps || []).length ? [{ label: '步骤', lines: d.steps.map((step, i) =>

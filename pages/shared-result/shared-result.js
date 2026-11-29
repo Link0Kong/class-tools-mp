@@ -4,9 +4,10 @@ const { ID, PAGE } = require('../../utils/resultshare.js');
 const identity = require('../../utils/identity.js');
 const cloud = require('../../utils/cloud.js');
 const share = require('../../utils/share.js');
+const util = require('../../utils/util.js');
 
 Page({
-  data: { state: 'loading', error: '', result: null, canVerify: false },
+  data: { state: 'loading', error: '', result: null, canVerify: false, copied: false },
   onLoad(options) { this._id = String((options || {}).rs || ''); },
   onShow() {
     share.enable();
@@ -26,7 +27,7 @@ Page({
     }
     if (!identity.has()) { this.verify(); return; }
     this._loading = true;
-    this.setData({ state: 'loading', result: null, canVerify: false });
+    this.setData({ state: 'loading', result: null, canVerify: false, copied: false });
     cloud.resultShareGet(this._id).then(response => {
       if (this._dead) return;
       const data = response.data || {};
@@ -42,6 +43,17 @@ Page({
       const errors = { missing: '分享内容不存在', expired: '分享内容已过期' };
       this.setData({ state: 'error', canVerify: denied, error: denied ? '当前身份无法查看此内容' : errors[code] || '暂时无法读取分享内容' });
     }).finally(() => { this._loading = false; });
+  },
+  copyTask() {
+    const result = this.data.result;
+    if (this.data.copied || !result || !Array.isArray(result.taskSteps) || this._revision !== identity.revision()) return;
+    const task = require('../../utils/task.js');
+    const item = task.upsert(task.emptyItem({
+      title: result.title, steps: result.taskSteps.map(text => ({ text, done: false, note: '' }))
+    }));
+    if (!item) { util.toast('无法保存任务'); return; }
+    this.setData({ copied: true });
+    util.toast('已保存为我的任务');
   },
   openProof() {
     const proof = this.data.result && this.data.result.proof;

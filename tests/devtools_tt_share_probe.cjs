@@ -86,10 +86,10 @@ function makeProject(dir) {
       this.onAppearanceChange();
       this.refresh();
     },
-    exportFixture() {
+    exportFixture(format) {
       const model = this._ttShare.model;
       const self = this;
-      canvas.exportDrawing(this, '#card', (g, node) => ttshare.draw(g, node, model, 'full'))
+      canvas.exportDrawing(this, '#card', (g, node) => ttshare.draw(g, node, model, format))
         .then(file => self.setData({ exportPath: file }), e => self.setData({ exportError: String(e.errMsg || e) }));
     }
   `;
@@ -127,9 +127,13 @@ async function run() {
     mini.on('exception', error => console.error('Mini program exception', error));
     await new Promise(resolve => setTimeout(resolve, 1500));
     await mini.navigateTo('/pages/tt/tt');
-    for (const [name, dark, mode, day, count] of [
-      ['week-light', false, 'week', 0, 8], ['week-dark', true, 'week', 0, 8], ['day', false, 'day', 0, 2]
-    ]) {
+    const variants = process.argv.includes('--covers') ? [
+      ['friend-cover', false, 'week', 0, 8, 'card'], ['timeline-cover', true, 'week', 0, 8, 'timeline']
+    ] : [
+      ['week-light', false, 'week', 0, 8, 'full'], ['week-dark', true, 'week', 0, 8, 'full'],
+      ['day', false, 'day', 0, 2, 'full']
+    ];
+    for (const [name, dark, mode, day, count, format] of variants) {
       console.log('Fixture', name);
       const page = await mini.currentPage();
       if (!page) throw Error('No timetable page after DevTools boot');
@@ -147,7 +151,7 @@ async function run() {
         await page.waitFor(400);
         await mini.screenshot({ path: path.join(output, name + '-page-late.png') });
       }
-      await mini.evaluate(() => getCurrentPages().slice(-1)[0].exportFixture());
+      await mini.evaluate(format => getCurrentPages().slice(-1)[0].exportFixture(format), format);
       const deadline = Date.now() + 8000;
       let result;
       do {
