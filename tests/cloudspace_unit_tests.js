@@ -181,6 +181,23 @@ function run(outerTest) {
     assert.strictEqual(v.files[5].conversion.attempt, 2);
     assert.strictEqual(cs.respView({ files: samples.slice(1, 2) }, now).files[0].conversionAction, undefined);
   });
+  T('A9b 转换入口：只认 .ppt/.pptx、非空且 ≤64MiB（与 PPT 契约同口径）', function () {
+    const now = 1700000000000;
+    const rows = [
+      { name: '普通.pptx' },
+      { name: '大写.PPT' },
+      { name: '刚好64M.pptx', size: 64 * 1024 * 1024 },
+      { name: '空文件.pptx', size: 0 },
+      { name: '超限.pptx', size: 64 * 1024 * 1024 + 1 },
+      { name: '讲义.pdf' },
+      { name: '没有扩展名' }
+    ].map(function (row, i) {
+      return Object.assign({ id: String(i), at: now - i, size: 100, downloadUrl: 'https://drop.test/file/' + i }, row);
+    });
+    const v = cs.respView({ files: rows, pptConversion: true }, now);
+    assert.deepStrictEqual(v.files.map((row) => row.conversionAction),
+      ['转换', '转换', '转换', undefined, undefined, undefined, undefined]);
+  });
   T('A10 fileIdsOf：只取 file 事件的 fileId（增量提示用）', function () {
     const ids = cs.fileIdsOf([
       { kind: 'file', payload: { fileId: 'f1' } },
@@ -339,6 +356,16 @@ function run(outerTest) {
   T('D1 app.json 注册 pages/cloudspace/cloudspace', function () {
     const app = JSON.parse(src('app.json'));
     assert.ok(allPages(app).indexOf('pages/cloudspace/cloudspace') >= 0);
+  });
+  T('D1a 主包 utils/cloudspace.js 不 require 分包（打开文件传输页会 module is not defined）', function () {
+    const js = src('utils/cloudspace.js');
+    const re = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
+    const bad = [];
+    let m;
+    while ((m = re.exec(js))) {
+      if (/^\.\.\/pages\//.test(m[1])) bad.push(m[1]);
+    }
+    assert.deepStrictEqual(bad, [], '主包不能引用分包文件：' + bad.join(', '));
   });
   T('D2 utils/tools.js 含 key=file 入口（与网页 TOOLS 对齐）', function () {
     const t = src('utils/tools.js');

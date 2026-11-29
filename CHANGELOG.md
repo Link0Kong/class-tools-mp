@@ -1,5 +1,16 @@
 # 版本记录
 
+## 2026-11-29 · 修复「文件传输」白屏（源码就绪；未上传发布；VERSION 仍 2.1.3）
+
+> 用户反馈：微信小程序端点「文件传输」只显示标题，页面空白。
+
+- **原因**：`utils/cloudspace.js` 属于主包，顶部却 `require('../pages/ppt/utils/ppt.js')`；`pages/ppt` 是分包，未进入分包时该模块尚未注册，打开文件传输页立即抛
+  `module 'pages/ppt/utils/ppt.js' is not defined`，页面白屏。
+- **修复**：移除跨分包 require；转换入口所需的 `.ppt/.pptx + ≤64MiB` 判断收敛为 `utils/cloudspace.js` 内的 `canConvertFile`（与 `web/ppt/CONTRACT.md` §3.1、`pages/ppt/utils/ppt.js` 的 `validateFile` 同口径），在 `conversionView` 中使用。文件传输 / 大屏互联不再依赖 PPT 分包是否已加载。
+- **测试**：`tests/cloudspace_unit_tests.js` 新增 A9b（转换入口边界）与 D1a（主包不得 require 分包）；`cd tests && node unit.js` **614 passed / 0 failed**；`python tests/staticcheck.py` handlers / 分享 handler 0 缺失；`node tests/code_quality_check.js` 全部通过；`node tests/tool_sort_unit.js` **24 passed / 0 failed**。
+- **开发者工具实测**：3.17.4 模拟器中，修复前直达 `/pages/cloudspace/cloudspace` 白屏并报上述异常；修复后从「工具 → 文件传输」点开正常渲染个人文件页，无异常。
+- **未改**：VERSION、后端接口、PPT 分包页面、数据契约。
+
 ## 2026-11-28 · P4 切流后的小程序收尾（源码就绪；未上传发布；VERSION 仍 2.1.3）
 
 > 背景：生产已于 2026-11-28 11:39 切到 ECS 自建 PostgreSQL 18 + PostgREST 13（`https://tool.furina.fun/v1/rdb/rest/`），

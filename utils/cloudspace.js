@@ -17,7 +17,12 @@
 
 const CHUNK = 8388608;                 // 与 drop 服务/IOS 网页一致的 8MiB 分片
 const TTL_MS = 3 * 24 * 3600 * 1000;   // 文件自上传完成起 72h
-const ppt = require('../pages/ppt/utils/ppt.js');
+// 2026-11-29：本文件属于主包，不能 require 分包 pages/ppt/utils/ppt.js——
+// 分包代码只在进入分包后注册，文件传输页直接 require 会在打开时抛
+// "module 'pages/ppt/utils/ppt.js' is not defined" 并白屏。
+// 转换入口只依赖文件名/大小，按下文 PPT 契约的 .ppt/.pptx + ≤64MiB 本地判断。
+const CONVERT_EXTS = ['ppt', 'pptx'];
+const CONVERT_MAX_SIZE = 64 * 1024 * 1024;
 
 function config() {
   try { return require('./cloud-config.js') || {}; } catch (e) { return {}; }
@@ -241,10 +246,20 @@ function spaceView(events, now) {
 // v2.5：服务端权威清单（/state?all=1 的 files）→ 与 spaceView 同形状。
 // 事件表会被截断（最近 500 条）且「since 之后没有新事件」不等于「没有文件」，
 // 因此文件列表必须以这里为准；事件只用于「本次增量」提示（如 toast「收到新文件」）。
+// 文件是否可提交个人 PPT 转换：.ppt/.pptx、非空、≤64MiB（与 web/ppt/CONTRACT.md §3.1 同口径）。
+// 这里不依赖 pages/ppt/utils/ppt.js，原因见文件顶部（主包不能引用分包）。
+function canConvertFile(file) {
+  const name = String((file && file.name) || '');
+  const m = name.match(/\.([A-Za-z0-9]+)$/);
+  if (!m || CONVERT_EXTS.indexOf(m[1].toLowerCase()) < 0) return false;
+  const size = Math.round(Number(file && file.size) || 0);
+  return size > 0 && size <= CONVERT_MAX_SIZE;
+}
+
 function conversionView(row, job, enabled) {
   if (job) row.conversion = job;
   if (!job) {
-    if (enabled && ppt.validateFile(row).ok) row.conversionAction = '转换';
+    if (enabled && canConvertFile(row)) row.conversionAction = '转换';
   } else if (job.status === 'queued') row.conversionText = '等待处理';
   else if (job.status === 'processing') {
     row.conversionText = '转换中' + (job.progress > 0 ? ' ' + job.progress + '%' : '');
@@ -307,5 +322,5 @@ module.exports = {
   deleteFile: deleteFile, closeSpace: closeSpace,
   chunkPlan: chunkPlan, fmtSize: fmtSize, fullTime: fullTime, ttlText: ttlText,
   applyEvents: applyEvents, fileView: fileView, spaceView: spaceView, safeName: safeName,
-  listView: listView, respView: respView, fileIdsOf: fileIdsOf
+  listView: listView, respView: respView, fileIdsOf: fileIdsOf, canConvertFile: canConvertFile
 };
