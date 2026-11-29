@@ -290,7 +290,7 @@ function buildHwView(opt) {
     subtitle: o.nick ? ('@' + o.nick) : '未完成 ' + open.length + ' 条 · 已完成 ' + done.length + ' 条',
     stats: [{ k: '未完成', v: open.length }, { k: '已完成', v: done.length }],
     lines: lines,
-    note: open.length > 6 ? ('另有 ' + (open.length - 6) + ' 条未完成作业') : '',
+    note: open.length + done.length > lines.length ? '其余作业可打开查看' : '',
     footer: o.nick ? ('署名 ' + o.nick) : '班级工具 · 作业板',
     time: o.time
   });
@@ -316,7 +316,7 @@ function buildTaskView(opt) {
     subtitle: o.focus ? (txt(o.focus.subtitle) || '来自班级工具 · 任务') : ('未完成 ' + open.length + ' 条 · 已完成 ' + done.length + ' 条'),
     stats: [{ k: '未完成', v: open.length }, { k: '已完成', v: done.length }],
     lines: o.focus ? (Array.isArray(o.focus.lines) ? o.focus.lines.slice(0, 6) : []) : lines,
-    note: o.focus ? (txt(o.focus.note)) : (open.length > 6 ? ('另有 ' + (open.length - 6) + ' 条未完成') : ''),
+    note: o.focus ? (txt(o.focus.note)) : (open.length + done.length > lines.length ? '其余任务可打开查看' : ''),
     footer: o.nick ? ('署名 ' + o.nick) : '班级工具 · 任务',
     time: o.time
   });
@@ -649,7 +649,7 @@ function devicePixelRatio() {
  * 把视图画到页面里的 <canvas type="2d" id="..."> 并导出 1000×800 JPG。
  * resolve(tempFilePath | null)；任何异常/节点不存在都 resolve(null)，页面继续用静态图。
  */
-function render(page, canvasId, view) {
+function render(page, canvasId, view, square) {
   return new Promise(function (resolve) {
     let done = false;
     let timer = null;
@@ -666,25 +666,32 @@ function render(page, canvasId, view) {
       if (typeof wx.canvasToTempFilePath !== 'function') return finish(null);
       const q = wx.createSelectorQuery().in(page || {});
       q.select('#' + canvasId).fields({ node: true, size: true }).exec(function (res) {
+        if (done) return;
         try {
           const item = res && res[0];
           const node = item && item.node;
           if (!node || typeof node.getContext !== 'function') return finish(null);
           const dpr = devicePixelRatio();
           node.width = Math.round(W * dpr);
-          node.height = Math.round(H * dpr);
+          node.height = Math.round((square ? W : H) * dpr);
           const g = node.getContext('2d');
           if (!g) return finish(null);
           if (g.setTransform) g.setTransform(1, 0, 0, 1, 0, 0);
           if (g.scale) g.scale(dpr, dpr);
           g.clearRect && g.clearRect(0, 0, W, H);
+          if (square) {
+            g.fillStyle = '#F6F3ED';
+            g.fillRect(0, 0, W, W);
+            g.translate(0, (W - H) / 2);
+          }
           draw(g, view);
           // 等一帧再导出，避免部分基础库 canvas 指令尚未提交
           setTimeout(function () {
+            if (done) return;
             try {
               wx.canvasToTempFilePath({
                 canvas: node,
-                destWidth: 1000, destHeight: 800,
+                destWidth: 1000, destHeight: square ? 1000 : 800,
                 fileType: 'jpg', quality: 0.92,
                 success: function (r) { finish(r && r.tempFilePath); },
                 fail: function () { finish(null); }

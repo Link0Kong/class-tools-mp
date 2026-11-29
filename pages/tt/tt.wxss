@@ -2,16 +2,14 @@
 
 /* ===================== 课表页本地配色（浅色 = 原值；暗色 = M3 深色） ===================== */
 .ttp {
-  --tt-card-a: #FFFFFF;
-  --tt-card-b: #FFFCF6;
-  --tt-btn-bg: #FFFFFF;
+
   --tt-line: #E8ECE6;
   --tt-line-2: #E9EDE7;
   --tt-line-3: #E7EBE4;
   --tt-line-soft: #F0F3EF;
-  --tt-title: #33443F;
+
   --tt-title-2: #2F3F3B;
-  --tt-text: #5F6F6A;
+
   --tt-text-2: #68766F;
   --tt-text-3: #5C6B66;
   --tt-text-4: #6D7C75;
@@ -24,15 +22,15 @@
   --tt-accent-strong: #2F5B4C;
   --tt-seg-bg: #EFF2EC;
   --tt-seg-on-bg: #FFFFFF;
-  --tt-today-bg: #E7F2EC;
+
   --tt-today-text: #3F6B58;
   --tt-day-on-border: #BCD6C9;
   --tt-day-on-a: #EFF6F1;
   --tt-day-on-b: #F8F3EA;
   --tt-dot: #7FA697;
-  --tt-grid-bg: #FBFCFB;
-  --tt-grid-mask: #FFFCF6;
-  --tt-label-bg: #F1F5F0;
+
+
+
   --tt-pill-bg: #F2F5F1;
   --tt-next-a: #EAF4EF;
   --tt-next-b: #F8F1E9;
@@ -44,16 +42,14 @@
   --tt-shadow-seg: rgba(61, 74, 70, .10);
 }
 .ttp.theme-dark {
-    --tt-card-a: #262B23;
-    --tt-card-b: #20251E;
-    --tt-btn-bg: #262B23;
+
     --tt-line: #3A4038;
     --tt-line-2: #363C34;
     --tt-line-3: #363C34;
     --tt-line-soft: #30362E;
-    --tt-title: #EDE8DC;
+
     --tt-title-2: #EDE8DC;
-    --tt-text: #C8C2B5;
+
     --tt-text-2: #C8C2B5;
     --tt-text-3: #C8C2B5;
     --tt-text-4: #C8C2B5;
@@ -66,15 +62,15 @@
     --tt-accent-strong: #D9EAE3;
     --tt-seg-bg: #2A2F27;
     --tt-seg-on-bg: #3A4038;
-    --tt-today-bg: #2E5147;
+
     --tt-today-text: #D9EAE3;
     --tt-day-on-border: #4A5F55;
     --tt-day-on-a: #2A352F;
     --tt-day-on-b: #2B2620;
     --tt-dot: #9BC9BB;
-    --tt-grid-bg: #1E231C;
-    --tt-grid-mask: #1B1E1A;
-    --tt-label-bg: #262B24;
+
+
+
     --tt-pill-bg: #2E332B;
     --tt-next-a: #233029;
     --tt-next-b: #2B2620;
@@ -276,43 +272,7 @@
 .tt-dense7 .crs.abs .croom { font-size: 15rpx; font-size: clamp(9px,15rpx,12px); margin-top: 1rpx; }
 .tt-dense7 .crs.abs.crs-one .cname { -webkit-line-clamp: 2; }
 
-/* ===================== 课程色板（浅色 / 暗色） =====================
- * JS 只负责给每门课分配稳定索引（.tt-c0 ~ .tt-c15），颜色全部由这里决定，
- * 因此系统主题切换时无需重新渲染即可自动换色。
- */
-.tt-c0  { --tt-c-bg: #DCE6F0; --tt-c-fg: #3D5872; }
-.tt-c1  { --tt-c-bg: #E7D9EC; --tt-c-fg: #5A4368; }
-.tt-c2  { --tt-c-bg: #DDEBDD; --tt-c-fg: #3F6047; }
-.tt-c3  { --tt-c-bg: #F1DDD9; --tt-c-fg: #6E4441; }
-.tt-c4  { --tt-c-bg: #F0E5CD; --tt-c-fg: #66572F; }
-.tt-c5  { --tt-c-bg: #D9E3E8; --tt-c-fg: #3E5A63; }
-.tt-c6  { --tt-c-bg: #EEDCE4; --tt-c-fg: #6B4356; }
-.tt-c7  { --tt-c-bg: #DFE6CD; --tt-c-fg: #546132; }
-.tt-c8  { --tt-c-bg: #D8E7E4; --tt-c-fg: #35605A; }
-.tt-c9  { --tt-c-bg: #E8DBD2; --tt-c-fg: #644A3A; }
-.tt-c10 { --tt-c-bg: #DEDBEC; --tt-c-fg: #474569; }
-.tt-c11 { --tt-c-bg: #F2E3D4; --tt-c-fg: #6D4F36; }
-.tt-c12 { --tt-c-bg: #D5E3F2; --tt-c-fg: #3B5578; }
-.tt-c13 { --tt-c-bg: #E9E2C9; --tt-c-fg: #625A33; }
-.tt-c14 { --tt-c-bg: #E5D8DE; --tt-c-fg: #5D4250; }
-.tt-c15 { --tt-c-bg: #D3E5DB; --tt-c-fg: #39604E; }
-/* 2026-11-15 外观：课程色板暗色跟随实际生效主题（.theme-dark 由 utils/appearance.js 注入） */
-  .theme-dark .tt-c0  { --tt-c-bg: #2A3C4E; --tt-c-fg: #CCD4DC; }
-  .theme-dark .tt-c1  { --tt-c-bg: #432D4B; --tt-c-fg: #D5CED9; }
-  .theme-dark .tt-c2  { --tt-c-bg: #304830; --tt-c-fg: #CED9D1; }
-  .theme-dark .tt-c3  { --tt-c-bg: #512E27; --tt-c-fg: #DBCECD; }
-  .theme-dark .tt-c4  { --tt-c-bg: #544524; --tt-c-fg: #DED8CA; }
-  .theme-dark .tt-c5  { --tt-c-bg: #314047; --tt-c-fg: #CDD7DA; }
-  .theme-dark .tt-c6  { --tt-c-bg: #4B2C3A; --tt-c-fg: #DACDD3; }
-  .theme-dark .tt-c7  { --tt-c-bg: #434B2D; --tt-c-fg: #D7DCCB; }
-  .theme-dark .tt-c8  { --tt-c-bg: #314742; --tt-c-fg: #CCDBD9; }
-  .theme-dark .tt-c9  { --tt-c-bg: #4A392D; --tt-c-fg: #DBD2CD; }
-  .theme-dark .tt-c10 { --tt-c-bg: #332E4A; --tt-c-fg: #CFCED9; }
-  .theme-dark .tt-c11 { --tt-c-bg: #543C24; --tt-c-fg: #DDD3CB; }
-  .theme-dark .tt-c12 { --tt-c-bg: #243B54; --tt-c-fg: #CAD2DD; }
-  .theme-dark .tt-c13 { --tt-c-bg: #4F4729; --tt-c-fg: #DCD9CB; }
-  .theme-dark .tt-c14 { --tt-c-bg: #45333B; --tt-c-fg: #D8CFD4; }
-  .theme-dark .tt-c15 { --tt-c-bg: #30473B; --tt-c-fg: #CDDBD4; }
+
 
 /* ===================== 课表登录（2026-11-08）：入口按钮 / 弹层 / 状态 =====================
  * 登录成功写 store.ttLocal（个人教务课表，UD v6 tt.ttLocal 跨端同步）→ 课表页优先显示「我的课表」；

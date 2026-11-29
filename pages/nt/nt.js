@@ -493,7 +493,7 @@ function openFileDoc(opts) {
   try { wx.openDocument(o); } catch (e) { if (o.fail) o.fail(e); }
 }
 
-Page({
+Page(shareflow.install({
   data: {
     state: 'loading',
     errorText: '',
@@ -545,8 +545,6 @@ Page({
     shareTitle: '',
     shareImg: '',
     sharePoster: '',
-    shareBusy: false,
-    shareHint: '',
     // 自定义提醒弹层（bottom-sheet + date/time picker，交互照搬 hw 页）
     remindSheet: false,
     remindForGid: '',
@@ -567,7 +565,6 @@ Page({
     this._remind = remindMap();
     this._imgs = {};
     this._loadingImgs = {};
-    this._shareCache = {};
     this._first = true;
     this._lastPull = 0;
     this._remindAt = 0;
@@ -1777,27 +1774,31 @@ Page({
     if (!gid) return;
     const card = this._cardById(gid);
     if (!card) { util.toast('通知已更新，请刷新后重试'); return; }
-    this.setData({
-      shareSheet: true,
-      shareGid: gid,
-      shareTitle: String(card.title || '班级通知'),
-      shareImg: '',
-      sharePoster: '',
-      shareBusy: true,
-      shareHint: ''
-    }, () => this._makeNoticeShare(gid));
+    this.setData({ shareGid: gid });
+    const view = sharecard.buildNoticeView({ card, time: util.timeStr() });
+    const posterOpt = this._noticePosterOpt(card);
+    const key = JSON.stringify([gid, view, posterOpt.title, posterOpt.config, posterOpt.blocks]);
+    const entry = shareflow.prepare(this, { title: card.title, view, posterOpt, key }, true);
+    if (entry && !entry.timeline && !entry.jobs.timeline) {
+      entry.jobs.timeline = shareflow.renderCard(this, 'shareCanvas', view, true).then(path => {
+        delete entry.jobs.timeline;
+        entry.timeline = path;
+      });
+    }
   },
-  closeShare() {
-    this.setData({ shareSheet: false, shareGid: '', shareImg: '', sharePoster: '', shareBusy: false, shareHint: '' });
+  closeShare() { shareflow.close(this); },
+  shareAsImage() {
+    const gid = this.data.shareGid;
+    shareflow.shareImage(this, gid ? '/pages/nt/nt?gid=' + encodeURIComponent(gid) : '');
   },
   _noticePosterOpt(card) {
     const blocks = [];
     if (card.summary) blocks.push({ label: 'AI 摘要', lines: [card.summary] });
-    if ((card.points || []).length) blocks.push({ label: '要点', lines: card.points.slice(0, 3) });
-    const fields = (card.segs || []).slice(0, 5).map(function (sg) { return sg.type + '：' + sg.text; });
+    if ((card.points || []).length) blocks.push({ label: '要点', lines: card.points });
+    const fields = (card.segs || []).map(function (sg) { return sg.type + '：' + sg.text; });
     if (fields.length) blocks.push({ label: '关键信息', lines: fields });
     if ((card.quotes || []).length) {
-      blocks.push({ label: '原文摘录', lines: card.quotes.slice(0, 2).map(function (q) { return q.text; }) });
+      blocks.push({ label: '原文摘录', lines: card.quotes.map(function (q) { return q.text; }) });
     }
     const compose = (card.compose || []).map(function (x) { return x.n + x.label; }).join(' · ');
     if (compose) blocks.push({ label: '内容组成', lines: [compose] });
@@ -1815,52 +1816,8 @@ Page({
       rec: util.recId('NT')
     };
   },
-  _makeNoticeShare(gid) {
-    const card = this._cardById(gid);
-    if (!card) {
-      this.setData({ shareBusy: false, shareHint: '通知已更新，请关闭后重试' });
-      return;
-    }
-    const view = sharecard.buildNoticeView({ card: card, time: util.timeStr() });
-    const sig = sharecard.signature(view);
-    const cache = (this._shareCache || {})[gid];
-    if (cache && cache.sig === sig && cache.img && cache.poster) {
-      this._applyShare(gid, cache.img, cache.poster, '');
-      return;
-    }
-    const posterOpt = this._noticePosterOpt(card);
-    const self = this;
-    Promise.all([
-      shareflow.renderCard(this, 'shareCanvas', view),
-      shareflow.renderPoster(this, 'card', posterOpt)
-    ]).then(function (res) {
-      if (self._dead || self.data.shareGid !== gid || !self.data.shareSheet) return;
-      const img = res[0] || '';
-      const poster = res[1] || '';
-      if (img) self._shareCache[gid] = { sig: sig, img: img, poster: poster };
-      let hint = '';
-      if (!img && !poster) hint = '预览图生成失败，请关闭后重试';
-      else if (!img) hint = '卡片封面生成失败，微信卡片将使用默认封面';
-      else if (!poster) hint = '长图生成失败，图片分享将发送 5:4 分享图';
-      self._applyShare(gid, img || sharecard.FALLBACK.notice, poster, hint);
-    }, function () {
-      self._applyShare(gid, sharecard.FALLBACK.notice, '', '预览图生成失败，已使用默认封面');
-    });
-  },
-  _applyShare(gid, img, poster, hint) {
-    if (this._dead || this.data.shareGid !== gid) return;
-    this.setData({ shareImg: img || '', sharePoster: poster || '', shareBusy: false, shareHint: hint || '' });
-  },
-  // 分享回调用：优先本次弹层里生成好的图；静态回退图不当作可分享图（showShareImageMenu 只接受本地临时文件）。
   _shareImgOf(gid) {
-    const isTemp = function (p) { return !!p && String(p).indexOf('/images/') !== 0; };
-    if (this.data.shareGid === gid && isTemp(this.data.shareImg)) return this.data.shareImg;
-    const cache = (this._shareCache || {})[gid];
-    return cache && isTemp(cache.img) ? cache.img : '';
-  },
-  shareAsImage() {
-    if (this.data.shareBusy) { util.toast('预览图生成中，请稍候'); return; }
-    shareflow.showImage(this.data.sharePoster || this.data.shareImg);
+    return this.data.shareGid === gid ? this.data.shareImg : '';
   },
 
   onPageScroll(e) { scrollmem.onScroll(this, e); },
@@ -1893,14 +1850,12 @@ Page({
     });
   },
   onShareTimeline() {
-    const gid = String(this.data.shareGid || '');
+    const gid = this.data.shareSheet ? String(this.data.shareGid || '') : '';
     if (gid) {
       const card = this._cardById(gid);
-      return share.timeline({
-        title: card ? ('班级通知｜' + card.title) : '班级通知',
-        query: gid ? ('gid=' + encodeURIComponent(gid)) : '',
-        imageUrl: this._shareImgOf(gid) || '/images/share/nt.png'
-      });
+      const cover = this._shareEntry && this._shareEntry.timeline;
+      return { title: card ? '班级通知｜' + card.title : '班级通知',
+        query: 'gid=' + encodeURIComponent(gid), ...(cover ? { imageUrl: cover } : {}) };
     }
     const first = (this.data.cards || [])[0];
     return share.timeline({
@@ -1908,6 +1863,4 @@ Page({
       imageUrl: '/images/share/nt.png'
     });
   }
-});
-
-
+}));

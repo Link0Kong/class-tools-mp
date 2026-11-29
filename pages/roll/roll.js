@@ -26,6 +26,7 @@ function parseNames(txt) {
 }
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     list: [], sum: { inN: 0, abN: 0, un: 0 },
     namesCount: 0, selCount: 0, rollSel: [], picker: false
@@ -142,6 +143,11 @@ Page(shareflow.install({
     const s = this.data.sum || {};
     return {
       title: '点名统计 · 已到 ' + (s.inN || 0) + ' / 请假 ' + (s.abN || 0) + ' / 未点 ' + (s.un || 0),
+      posterOpt: {
+        title: '本轮点名统计',
+        config: [['已到', s.inN || 0], ['请假', s.abN || 0], ['未点', s.un || 0], ['人数', this.data.list.length]],
+        foot: '生成时间 ' + util.timeStr(), rec: util.recId('ROLL')
+      },
       view: sharecard.infoView({
         title: '本轮点名', badge: '点名',
         subtitle: '已到 ' + (s.inN || 0) + ' · 请假 ' + (s.abN || 0) + ' · 未点 ' + (s.un || 0),

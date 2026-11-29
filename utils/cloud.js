@@ -303,7 +303,7 @@ function rawRequest(method, url, data, header, opts) {
             NET.lastFail = Date.now();
             // 401 = 班级 token 过期/失效：清本机身份并回身份页，停止继续用失效 token 打请求。
             // （403 是 RLS 权限拒绝，可能只是单表权限，不跳身份页。）
-            if (sc === 401 && !opts.public && header['X-Class-Token'] === identity.token() &&
+            if (sc === 401 && !opts.public && !opts.keepAuth && header['X-Class-Token'] === identity.token() &&
                 (opts.revision === undefined || opts.revision === identity.revision())) {
               try { require('./identity.js').onAuthExpired(); } catch (e2) { /* ignore */ }
             }
@@ -2080,12 +2080,12 @@ function serviceHealth() {
 // ---------------------------------------------------------------- 诊断 v2（2026-11-08）
 // RPC 调用基座：PostgREST POST {restBase}rpc/<name>（带 publishableKey + X-Class-Token；body 是命名参数对象）。
 // 返回 { ok, data, latency, error }；jsonb 函数可能回对象，也可能回单元素数组 → 统一取对象。
-function rpcCall(pathName, body) {
+function rpcCall(pathName, body, options) {
   if (!identity.has() || !isEnabled()) {
     return Promise.resolve({ ok: false, latency: 0, data: null, error: identity.has() ? 'cloud-disabled' : 'forbidden' });
   }
   const t0 = Date.now();
-  return request('POST', CONFIG.restBase + pathName, body || {}, headers(false))
+  return request('POST', CONFIG.restBase + pathName, body || {}, headers(false), false, options)
     .then(function (d) {
       let r = d;
       if (Array.isArray(r)) r = r[0] || null;
@@ -2464,6 +2464,10 @@ module.exports = {
   udOff: udOff, udPendingCount: udPendingCount, udStatus: udStatus, setCloudOff: setCloudOff,  udHold: udHold, udHoldUntil: udHoldUntil,
   udClearCloud: udClearCloud, udStop: udStop, udFlush: udFlush,
   fbSend: fbSend, fbPull: fbPull, fbDone: fbDone,
+  resultShareCreate: snapshot => rpcCall('rpc/result_share_create', { p_snapshot: snapshot }),
+  resultShareGet: id => rpcCall('rpc/result_share_get', { p_id: id }, { keepAuth: true }),
+  ttShareCreate: snapshot => rpcCall('rpc/tt_share_create', { p_snapshot: snapshot }),
+  ttShareGet: id => rpcCall('rpc/tt_share_get', { p_id: id }, { keepAuth: true }),
   visitLog: visitLog, statsPull: statsPull, ttFetch: ttFetch,
   powerRoom: powerRoom, powerCached: powerCached, powerHistory: powerHistory, powerPull: powerPull,
   powerHistCached: powerHistCached, powerHistFresh: powerHistFresh, serviceHealth: serviceHealth,

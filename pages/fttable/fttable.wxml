@@ -40,9 +40,13 @@
     <view class="t-body-m muted" style="margin-top:8rpx">单项权重：BMI 15% · 肺活量 15% · 50 米 20% · 坐位体前屈 10% · 立定跳远 10% · 引体/仰卧 10% · 长跑 20%。</view>
   </view>
 
+  <canvas type="2d" id="card" class="share-canvas"></canvas>
   <canvas type="2d" id="shareCanvas" class="share-canvas"></canvas>
 
   <share-sheet show="{{shareSheet}}" preview="{{shareImg}}" preview-alt="{{sharePoster}}"
-               title-text="{{shareTitle}}" busy="{{shareBusy}}" hint="{{shareHint}}"
+               title-text="{{shareTitle}}" has-poster="{{shareHasPoster}}" poster-pending="{{sharePosterPending}}" card-pending="{{shareCardPending}}"
+               card-blocked="{{shareRouteState !== 'ready'}}" card-pending-route="{{shareRouteState === 'pending'}}"
+               card-error="{{shareRouteState === 'error' ? '卡片入口暂不可用，仍可发送完整图片' : ''}}"
+               bind:retry="retryShare" bind:save="saveShare"
                bind:close="closeShare" bind:image="shareImage" />
 </view>

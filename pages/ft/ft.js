@@ -93,6 +93,7 @@ function withVals(form) {
 }
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     state: 'loading',
     errorText: '',

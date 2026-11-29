@@ -284,10 +284,11 @@ function drawCard(g, canvas, opt) {
   const H = footerDividerY + 70 + M;
 
   /* ---------- 定尺寸并绘制（自绘前重置变换/透明度，兼容重复导出） ---------- */
-  canvas.width = W * DPR;
-  canvas.height = H * DPR;
+  const scale = Math.min(DPR, 4096 / H, Math.sqrt(6500000 / (W * H)));
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.scale(DPR, DPR);
+  g.scale(scale, scale);
   g.globalAlpha = 1;
   g.textAlign = 'left';
 
@@ -494,21 +495,21 @@ function drawCard(g, canvas, opt) {
 }
 
 // 生成图片临时路径
-function exportCard(page, selector, opt) {
+function exportDrawing(page, selector, draw, stillNeeded) {
   return new Promise(function (resolve, reject) {
     const q = wx.createSelectorQuery().in(page);
     q.select(selector).fields({ node: true, size: true }).exec(function (res) {
+      if (stillNeeded && !stillNeeded()) { reject(new Error('canvas export expired')); return; }
       const node = res && res[0] && res[0].node;
       if (!node) { reject(new Error('canvas 节点未找到：' + selector)); return; }
-      let H;
       try {
         const g = node.getContext('2d');
-        H = drawCard(g, node, opt);
+        draw(g, node);
         wx.canvasToTempFilePath({
           canvas: node,
           x: 0, y: 0,
-          width: W * DPR, height: H * DPR,
-          destWidth: W * DPR, destHeight: H * DPR,
+          width: node.width, height: node.height,
+          destWidth: node.width, destHeight: node.height,
           fileType: 'png',
           success: function (r) { resolve(r.tempFilePath); },
           fail: function (e) { reject(e || new Error('canvasToTempFilePath 失败')); }
@@ -516,6 +517,10 @@ function exportCard(page, selector, opt) {
       } catch (e) { reject(e); }
     });
   });
+}
+
+function exportCard(page, selector, opt, stillNeeded) {
+  return exportDrawing(page, selector, (g, node) => drawCard(g, node, opt), stillNeeded);
 }
 
 // 保存到相册（含授权失败 / 拒绝 / 取消分支）
@@ -577,5 +582,5 @@ function exportAndSave(page, selector, opt) {
 
 module.exports = {
   W: W, PAD: PAD, DPR: DPR, fontOf: fontOf, wrap: wrap, rr: rr,
-  drawCard: drawCard, exportCard: exportCard, saveToAlbum: saveToAlbum, exportAndSave: exportAndSave
+  drawCard: drawCard, exportDrawing, exportCard: exportCard, saveToAlbum: saveToAlbum, exportAndSave: exportAndSave
 };

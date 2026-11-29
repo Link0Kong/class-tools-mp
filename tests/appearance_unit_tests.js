@@ -353,7 +353,7 @@ module.exports.run = async function (test) {
     purge();
     const pages = {
       'pages/nt/nt.wxss': ['.nt-page.theme-dark', '.theme-dark .nt-card--expired'],
-      'pages/tt/tt.wxss': ['.ttp.theme-dark', '.theme-dark .tt-c0'],
+      'pages/tt/tt.wxss': ['.ttp.theme-dark'],
       'pages/ft/ft.wxss': ['.theme-dark .ft-cell', '.theme-dark .m3-card--hero'],
       'pages/roll/roll.wxss': ['.theme-dark .rs-in', '.theme-dark .rpill'],
       'pages/stats/stats.wxss': ['.theme-dark .st-stack']
@@ -363,6 +363,9 @@ module.exports.run = async function (test) {
       assert.ok(css.indexOf('@media (prefers-color-scheme') < 0, f + ' 不应再依赖 @media 暗色');
       pages[f].forEach(function (needle) { assert.ok(css.indexOf(needle) >= 0, f + ' 缺 ' + needle); });
     });
+    const ttColors = require('../utils/ttcolors.js');
+    assert.notDeepStrictEqual(ttColors.colors(true), ttColors.colors(false));
+    assert.ok(/ttCourseColors\[c\.ci\]/.test(src('pages/tt/tt.wxml')));
     // 全局映射/骨架/placeholder 改类驱动
     const app = src('app.wxss');
     assert.ok(app.indexOf('.theme-dark .m3-li__lead') >= 0 && app.indexOf('.theme-dark .sk-shimmer') >= 0);

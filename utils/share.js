@@ -26,6 +26,14 @@ function qs(query) {
   return parts.length ? '?' + parts.join('&') : '';
 }
 
+function sdkAtLeast(major, minor) {
+  try {
+    const info = wx.getAppBaseInfo ? wx.getAppBaseInfo() : wx.getSystemInfoSync();
+    const parts = String(info.SDKVersion || '').split('.').map(Number);
+    return parts[0] > major || (parts[0] === major && parts[1] >= minor);
+  } catch (e) { return false; }
+}
+
 // 打开原生分享菜单（转发 + 朋友圈）；不支持 menus 的旧基础库自动降级为默认转发。
 // 同一页面实例只调用一次：切 tab/回前台时 onShow 会反复调 share.enable()，
 // showShareMenu 是页面级设置且会保持，不必每次过桥。
@@ -67,4 +75,4 @@ function timeline(cfg) {
   };
 }
 
-module.exports = { DEFAULT_TITLE: DEFAULT_TITLE, DEFAULT_IMG: DEFAULT_IMG, qs: qs, enable: enable, message: message, timeline: timeline };
+module.exports = { DEFAULT_TITLE: DEFAULT_TITLE, DEFAULT_IMG: DEFAULT_IMG, qs: qs, sdkAtLeast, enable: enable, message: message, timeline: timeline };

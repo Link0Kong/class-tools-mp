@@ -28,6 +28,7 @@ function fitOfStore() {
 }
 
 Page(shareflow.install({
+  shareResult: true,
   data: { sex: 'm', grade: '12', scores: fit.FTS, rows: [], focus: '', smLeft: 0 },
   onLoad(options) {
     scrollmem.attach(this);
@@ -128,6 +129,14 @@ Page(shareflow.install({
   _shareOpenOpts() {
     return {
       title: '国标体测评分表 · ' + (this.data.sex === 'f' ? '女' : '男') + ' · ' + (this.data.grade === '34' ? '大三/大四' : '大一/大二'),
+      posterOpt: {
+        title: '国标体测评分表',
+        sub: [this.data.sex === 'f' ? '女' : '男', this.data.grade === '34' ? '大三/大四' : '大一/大二'].join(' · '),
+        blocks: this.data.rows.map(r => ({
+          label: r.n, lines: r.vals.map((value, i) => this.data.scores[i] + ' 分 · ' + value + (r.u || ''))
+        })),
+        foot: '生成时间 ' + util.timeStr(), rec: util.recId('FTTABLE')
+      },
       view: sharecard.buildFttableView({
         sex: this.data.sex, grade: this.data.grade, rows: this.data.rows, time: util.timeStr()
       })

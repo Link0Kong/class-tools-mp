@@ -11,6 +11,8 @@ const share = require('../../utils/share.js');
 const agent = require('../../utils/agent.js');
 const scrollmem = require('../../utils/scrollmem.js');
 const sharecard = require('../../utils/sharecard.js');
+const ttshare = require('../../utils/ttshare.js');
+const ttcolors = require('../../utils/ttcolors.js');
 const shareflow = require('../../utils/shareflow.js');
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -126,7 +128,11 @@ Page(shareflow.install({
     options = options || {};
     this._agent = agent.pick(this);            // AI 页面接力（wx.onAgentHandoff），只消费一次
     this._agentQ = agent.pickQuery(options);   // 备用：handoff query 随页面参数传入
-    this._shared = options.tt ? decodeShare(options.tt) : null;
+    this._snapshotRoute = options.ts !== undefined ? String(options.ts) : '';
+    this._isSnapshot = options.ts !== undefined;
+    if (this._isSnapshot) this.setData({ snapshotOnly: true });
+    this._shared = !this._isSnapshot && options.tt ? decodeShare(options.tt) : null;
+    this.onAppearanceChange();
     this._courses = [];
     this._term = '';
     this._meta = null;
@@ -165,6 +171,14 @@ Page(shareflow.install({
   onShow() {
     share.enable();
     scrollmem.restore(this);
+    if (this._isSnapshot) {
+      if (!identity.has() && ttshare.ID.test(this._snapshotRoute)) {
+        this.verifyShared();
+        return;
+      }
+      this._loadSnapshot();
+      return;
+    }
     if (!identity.ensure()) return;
     try { store.reload(); } catch (e) { /* ignore */ }
     this.applyAgentHandoff();
@@ -206,12 +220,53 @@ Page(shareflow.install({
   onPullDownRefresh() { this.loadRemote(true); },
   // 云同步应用后（换端登录 / 清除个人课表）→ 重新挑选数据源并重绘（不重复请求；正在登录轮询时不动）
   onCloudSync() {
+    if (this._isSnapshot) return;
     try { store.reload(); } catch (e) { /* ignore */ }
     this._pickSource();
     this.refresh();
     if (this.data.loginOpen) this.setData({ loginCanClear: !!this._mineLocal() });
   },
-  retry() { this.loadRemote(true); },
+  retry() { if (this._isSnapshot) this._loadSnapshot(); else this.loadRemote(true); },
+
+  verifyShared() {
+    if (!ttshare.ID.test(this._snapshotRoute)) return;
+    if (identity.has()) identity.clear();
+    wx.reLaunch({ url: '/pages/identity/identity?ttShare=' + this._snapshotRoute });
+  },
+
+  _loadSnapshot() {
+    if (this._snapshotLoading) return;
+    if (this._shared && this._snapshotRevision === identity.revision() && this._snapshotExpires > Date.now()) return;
+    this._shared = null;
+    if (!ttshare.ID.test(this._snapshotRoute)) {
+      this.setData({ state: 'error', errorText: this._snapshotRoute === 'unavailable' ? '这条分享没有可打开的课表' : '课表分享入口无效' });
+      return;
+    }
+    this._snapshotLoading = true;
+    this.setData({ state: 'loading', canVerifySnapshot: false });
+    cloud.ttShareGet(this._snapshotRoute).then(result => {
+      if (this._dead) return;
+      const r = result.data || {};
+      const snap = r.snapshot;
+      if (!r.ok || !snap || snap.v !== 1 || !Array.isArray(snap.courses)) {
+        const denied = ['forbidden', 'http401', 'http403'].includes(r.error || result.error);
+        const messages = { missing: '分享的课表不存在', expired: '分享的课表已过期' };
+        this.setData({ state: 'error', canVerifySnapshot: denied, errorText: denied
+          ? '当前身份无法查看分享的课表'
+          : messages[r.error] || '暂时无法读取分享的课表，请重试' });
+        if (result.error === 'http401') this.verifyShared();
+        return;
+      }
+      this._shared = { c: snap.courses, t: snap.term, at: snap.at, source: snap.source, periods: snap.periods };
+      this._snapshotExpires = Date.parse(r.expiresAt);
+      this._snapshotRevision = identity.revision();
+      this._wk = snap.wk;
+      this._day = snap.day;
+      this._dayUser = true;
+      this.setData({ view: snap.view });
+      this.loadCached();
+    }).finally(() => { this._snapshotLoading = false; });
+  },
 
   // —— AI 页面接力：先定位到指定周 / 星期，再用 payload 自带课表兜底渲染；随后后台 force 刷新 ——
   applyAgentHandoff() {
@@ -258,6 +313,7 @@ Page(shareflow.install({
     this._courses = source.courses;
     this._term = source.term;
     this._meta = source.meta;
+    this._sourceKind = source.kind;
     this._mine = source.kind === 'mine';
     return source.kind;
   },
@@ -274,6 +330,11 @@ Page(shareflow.install({
   },
 
   loadRemote(donePull) {
+    if (this._isSnapshot) {
+      if (donePull) wx.stopPullDownRefresh();
+      this._loadSnapshot();
+      return;
+    }
     const finish = () => {
       if (donePull) wx.stopPullDownRefresh();
       if (this.data.state === 'loading') this.refresh();
@@ -300,7 +361,10 @@ Page(shareflow.install({
 
   refresh() {
     const data = this._buildData();
-    if (data) this.setData(data);
+    if (data) {
+      this.setData(data);
+      this._prepareShare(false);
+    }
   },
 
   // 生成一次渲染数据（周/日视图、周次信息、全部课程分组等）；出错时只落到 error 态并返回 null
@@ -312,7 +376,7 @@ Page(shareflow.install({
       let mx = 0;
       all.forEach(function (c) { util.parseWeeks(c.weeks).forEach(function (n) { if (n > mx) mx = n; }); });
       mx = Math.min(Math.max(mx, cur || 0, 18), 30);
-      let wk = this._wk == null ? cur : this._wk;
+      let wk = this._isSnapshot ? this._wk : this._wk == null ? cur : this._wk;
       if (wk != null) wk = Math.max(1, Math.min(mx, wk));
       const today = new Date().getDay();
       const ti = (today === 0 ? 6 : today - 1);
@@ -322,11 +386,16 @@ Page(shareflow.install({
       });
       // 列宽始终按卡片内宽自适应（用户 2026-11-06：周六/周日有课时也要同一页看全，不能靠横滑）：
       // 5/6/7 天 → 106/89/76rpx，内容宽 96+days×colW = 626/630/628rpx ≤ TT_CARD_INNER(630rpx)，精确成立。
+      if (this._isSnapshot && this.data.view === 'day' && !days.includes(this._day)) {
+        days.push(this._day);
+        days.sort((a, b) => a - b);
+      }
+      const courseColor = c => this._isSnapshot ? c.ci : colorOf(c.name);
       const colW = Math.floor((TT_CARD_INNER - TT_PD_COL) / Math.max(1, days.length));
       const dense = days.length >= 6;    // 6/7 天窄列：字号/内边距收紧、课程名最多 2 行、日期头可换行
       const dense7 = days.length >= 7;   // 7 天再隐藏冗余「第X-Y节」（跨节高度已表达，省出教室行空间）
       const currentAct = cur == null ? [] : all.filter(function (c) { return active(c, cur); });
-      let maxP = 12;
+      let maxP = this._isSnapshot ? this._shared.periods || 12 : 12;
       all.forEach(function (c) { maxP = Math.max(maxP, c.end || 1); });
       maxP = Math.min(maxP, 14);
 
@@ -350,7 +419,7 @@ Page(shareflow.install({
               meta: start ? roomShort(c.room) : '',
               span: start && c.end > c.start ? ('第' + c.start + '-' + c.end + '节') : '',
               cont: !start,
-              ci: colorOf(c.name)
+              ci: courseColor(c)
             });
           });
           return { d: di, items: items, today: wk != null && wk === cur && di === ti };
@@ -371,13 +440,15 @@ Page(shareflow.install({
         const col = dayCols.filter(function (x) { return x.d === c.day; })[0];
         if (!col) return;
         col.courses.push({
-          cid: all.indexOf(c), name: c.name, meta: roomShort(c.room),
+          cid: all.indexOf(c), name: c.name, meta: roomShort(c.room), room: c.room,
           span: '第' + c.start + '-' + c.end + '节', tall: c.end > c.start,
-          ci: colorOf(c.name),
+          ci: courseColor(c),
           top: (c.start - 1) * ROW + 3,
           height: (c.end - c.start + 1) * ROW - 6
         });
       });
+
+      dayCols.forEach(col => ttshare.lanes(col.courses));
 
       const list = act.slice().sort(function (a, b) {
         return (a.day - b.day) || (a.start - b.start);
@@ -386,7 +457,7 @@ Page(shareflow.install({
           cid: all.indexOf(c),
           dayName: DAYS[c.day] || '',
           roomShort: roomShort(c.room),
-          ci: colorOf(c.name)
+          ci: courseColor(c)
         });
       });
 
@@ -405,14 +476,14 @@ Page(shareflow.install({
           const p1 = PERIODS[c.start - 1] || ['', ''];
           return Object.assign({}, c, {
             cid: all.indexOf(c), time: p1[0], dayName: DAYS[c.day] || '',
-            ci: colorOf(c.name)
+            ci: courseColor(c)
           });
         });
       const gmap = {}, groups = [];
       all.forEach(function (c) {
         const k = String(c.name || '');
         let g = gmap[k];
-        if (!g) { g = { name: k, pills: [], rooms: [], teachers: [], ci: colorOf(k), firstDay: c.day || 0 }; gmap[k] = g; groups.push(g); }
+        if (!g) { g = { name: k, pills: [], rooms: [], teachers: [], ci: courseColor(c), firstDay: c.day || 0 }; gmap[k] = g; groups.push(g); }
         const pill = (DAYS[c.day] || '') + ' ' + c.start + '-' + c.end;
         if (g.pills.indexOf(pill) < 0) g.pills.push(pill);
         if (c.room && g.rooms.indexOf(c.room) < 0) g.rooms.push(c.room);
@@ -421,7 +492,7 @@ Page(shareflow.install({
       groups.sort(function (a, b) { return (a.firstDay - b.firstDay) || String(a.name).localeCompare(String(b.name), 'zh'); });
       groups.forEach(function (g) { g.meta = [g.teachers.join('、'), g.rooms.join(' / ')].filter(Boolean).join(' · '); });
 
-      const nx = this.nextClass(currentAct, cur, ti);
+      const nx = this._isSnapshot ? null : this.nextClass(currentAct, cur, ti);
       const a = dateOf(term, wk, 0);
       const b = dateOf(term, wk, 6);
       // 周表宽度：96 + N×colW（rpx）。colW 自适应后 5/6/7 天 = 626/630/628rpx，恒 ≤ 卡片内宽，
@@ -436,13 +507,13 @@ Page(shareflow.install({
       if (this._gridMaxX) this._gridX = Math.min(this._gridX || 0, this._gridMaxX);
       else this._gridX = 0;
       return {
-        state: all.length ? 'data' : 'empty',
+        state: all.length || this._isSnapshot ? 'data' : 'empty',
         errorText: '',
         wk: wk,
         weekLabel: wk != null ? ('第 ' + wk + ' 周') : '全部课程',
         weekRange: (a && b) ? (fmtDate(a) + ' – ' + fmtDate(b)) : '',
         // 来源文案：分享 > 我的课表（个人 ttLocal）> 公共教务快照 > 本机旧数据
-        srcText: this._shared ? '分享' : (this._mine ? '我的课表' : (this._meta ? fmtMeta(this._meta.fetchedAt) : (this._remoteOk ? '教务同步' : '本机'))),
+        srcText: this._isSnapshot ? ('分享的课表 · ' + this._shared.source) : this._shared ? '分享' : (this._mine ? '我的课表' : (this._meta ? fmtMeta(this._meta.fetchedAt) : (this._remoteOk ? '教务同步' : '本机'))),
         mine: !!this._mine,
         shared: !!this._shared,
         maxWeek: mx,
@@ -550,10 +621,13 @@ Page(shareflow.install({
     if (this._tapBlocked()) return;   // 与网页一致：滑动后的第一下点击一律忽略（周/日切换只点击）
     const v = e.currentTarget.dataset.v === 'day' ? 'day' : 'week';
     if (v === this.data.view) return;
+    if (this._isSnapshot) return;
     this.setData({ view: v });
+    this._prepareShare(false);
     ttprefs.save(v);                  // 用户手选视图才写偏好（pickDay / 深链 / 分享都不写）
   },
   pickDay(e) {
+    if (this._isSnapshot) return;
     if (this._tapBlocked()) return;   // 滑动结束后的 tap 不切换星期
     this._day = +e.currentTarget.dataset.td;
     this._dayUser = true;
@@ -565,18 +639,21 @@ Page(shareflow.install({
   },
 
   prevWeek() {
+    if (this._isSnapshot) return;
     if (this._tapBlocked()) return;   // 320ms > 动画换周的 150ms，避免换周动画期间点击造成周次回跳
     const wk = this.data.wk;
     if (!wk || wk <= 1) return;
     this._wk = wk - 1; this.refresh();
   },
   nextWeek() {
+    if (this._isSnapshot) return;
     if (this._tapBlocked()) return;
     const wk = this.data.wk;
     if (!wk || wk >= this.data.maxWeek) return;
     this._wk = wk + 1; this.refresh();
   },
   thisWeek() {
+    if (this._isSnapshot) return;
     if (this._tapBlocked()) return;
     this._wk = null; this._day = null; this._dayUser = false; this.refresh();
   },
@@ -635,6 +712,7 @@ Page(shareflow.install({
     return id;
   },
   onSwipeStart(e) {
+    if (this._isSnapshot) return;
     if (!e.touches || e.touches.length !== 1) {
       // 拖动中变成多指：先回弹，避免把已经拖出的位移留在页面上
       if (this._sw) { this._sw = null; this._swipeSnap(); }
@@ -764,7 +842,7 @@ Page(shareflow.install({
     let time = (date ? fmtDate(date) + ' ' : '') + (DAYS[c.day] || '') + ' 第' + c.start + '-' + c.end + '节';
     if (p1[0]) time += '（' + p1[0] + '–' + p2[1] + '）';
     const after = sessionStart(term, wk, c) || new Date();
-    const nx = this.findNext(c.name, after);
+    const nx = this._isSnapshot ? null : this.findNext(c.name, after);
     let next = '暂无后续课程';
     if (nx) {
       const np1 = PERIODS[nx.c.start - 1] || ['', ''];
@@ -773,7 +851,7 @@ Page(shareflow.install({
       if (np1[0]) next += '（' + np1[0] + '–' + np2[1] + '）';
     }
     const mapRoom = String(c.room || '').trim();
-    return { name: c.name, teacher: c.teacher || '—', room: mapRoom || '—', mapRoom, time: time, next: next, ci: colorOf(c.name) };
+    return { name: c.name, teacher: c.teacher || '—', room: mapRoom || '—', mapRoom, time: time, next: next, ci: this._isSnapshot ? c.ci : colorOf(c.name) };
   },
   findNext(name, after) {
     const all = this._courses || [];
@@ -915,84 +993,122 @@ Page(shareflow.install({
     });
   },
 
-  _weekCourseList() {
-    const all = this._courses || [];
-    const wk = this.data.wk;
-    return { list: all.filter(function (c) { return active(c, wk); }), wk: wk };
+  onAppearanceChange() {
+    const dark = this.data.themeClass === 'theme-dark';
+    this.setData({ ttColors: ttcolors.styles(dark), ttCourseColors: ttcolors.colors(dark).map((_, i) => ttcolors.course(i, dark)) });
+    if (this.data.state === 'data' || this.data.state === 'empty') this._prepareShare(false);
   },
-  _sharePosterOpt() {
-    const got = this._weekCourseList();
-    const list = got.list;
-    if (!list.length) return null;
-    const blocks = [];
-    DAYS.forEach(function (dn, di) {
-      const cs = list.filter(function (c) { return c.day === di; }).sort(function (a, b) { return a.start - b.start; });
-      if (!cs.length) return;
-      blocks.push({
-        label: dn,
-        lines: cs.map(function (c) {
-          return '第' + c.start + '-' + c.end + '节  ' + c.name +
-            (c.teacher ? ' · ' + c.teacher : '') + (c.room ? ' · ' + c.room : '') +
-            '  (' + (c.weeks || '1-16') + (c.parity === 'odd' ? ' 单周' : (c.parity === 'even' ? ' 双周' : '')) + ')';
-        })
+
+  _prepareShare(show) {
+    if (!['data', 'empty'].includes(this.data.state) || this._dead || !Array.isArray(this._courses)) return null;
+    const source = this._isSnapshot ? this._shared.source : this._mine ? '个人课表' : this._shared ? '分享课表' : this._sourceKind === 'local' ? '本机课表' : '公共课表';
+    const snapshot = ttshare.snapshot(this._courses, this._term, this.data, source, 0);
+    const model = ttshare.model(this.data, '');
+    const key = JSON.stringify([identity.revision(), this._snapshotRoute, snapshot, model]);
+    let current = this._ttShare;
+    if (!current || current.key !== key) {
+      const previous = current;
+      snapshot.at = this._isSnapshot ? this._shared.at : Date.now();
+      model.stamp = this._isSnapshot ? fmtMeta(snapshot.at).replace(/^教务 /, '') : util.timeStr();
+      current = { key, snapshot, model, expires: this._snapshotExpires, id: this._isSnapshot ? this._snapshotRoute : '',
+        revision: identity.revision() };
+      const content = JSON.stringify(Object.assign({}, snapshot, { at: 0 }));
+      current.content = content;
+      if (previous && previous.content === content && previous.revision === current.revision) {
+        current.snapshot = previous.snapshot;
+        current.model.stamp = previous.model.stamp;
+        current.id = previous.id;
+        current.expires = previous.expires;
+        current.routeJob = previous.routeJob;
+      }
+      this._ttShare = current;
+      shareflow.invalidate(this);
+      this.setData({ shareRouteState: current.id ? 'ready' : '' });
+      current.opts = {
+        key, title: model.title,
+        posterOpt: (g, node) => ttshare.draw(g, node, model, 'full'),
+        cardDraw: (g, node) => ttshare.draw(g, node, model, 'card')
+      };
+    }
+    if (!this._shareCanvasReady && !show) return current;
+    const entry = shareflow.prepare(this, current.opts, show);
+    if (show && entry) this._prepareRoute(current);
+    if (!current.timeline && !current.timelineJob) {
+      current.timelineJob = shareflow.renderPoster(this, 'shareCanvas', (g, node) => ttshare.draw(g, node, current.model, 'timeline'))
+        .then(path => { current.timeline = path; current.timelineJob = null; });
+    }
+    return current;
+  },
+
+  onReady() {
+    this._shareCanvasReady = true;
+    this._prepareShare(false);
+  },
+
+  _prepareRoute(current) {
+    if (this._dead || this._ttShare !== current) return Promise.resolve('');
+    if (current.id && current.expires > Date.now()) {
+      if (this.data.shareRouteState !== 'ready') this.setData({ shareRouteState: 'ready' });
+      return Promise.resolve(current.id);
+    }
+    if (this._isSnapshot) {
+      this.setData({ shareRouteState: 'error' });
+      return Promise.resolve('');
+    }
+    if (!current.routeJob) {
+      current.routeJob = cloud.ttShareCreate(current.snapshot).then(result => {
+        const r = result.data || {};
+        return r.ok && ttshare.ID.test(r.id) ? { id: r.id, expires: Date.parse(r.expiresAt) } : null;
       });
+    }
+    this.setData({ shareRouteState: 'pending' });
+    return current.routeJob.then(route => {
+      current.routeJob = null;
+      if (route) Object.assign(current, route);
+      if (!this._dead && this._ttShare === current) this.setData({ shareRouteState: route ? 'ready' : 'error' });
+      return route ? route.id : '';
     });
-    return {
-      title: got.wk ? ('第 ' + got.wk + ' 周课表') : '课程表',
-      sub: this.data.weekRange || '未设置开学日期',
-      config: [
-        ['开学日期', this._term || '未设置'],
-        ['课程数', String(list.length)],
-        ['周次', got.wk ? ('第 ' + got.wk + ' 周') : '全部']
-      ],
-      blocks: blocks,
-      foot: '生成时间 ' + util.timeStr(),
-      rec: util.recId('TT')
-    };
   },
-  exportImg() {
-    if (this._tapBlocked()) return;   // 与网页一致：滑动后的第一下点击被忽略
-    const all = this._courses || [];
-    if (!all.length) { util.toast('课表是空的'); return; }
-    const got = this._weekCourseList();
-    if (!got.list.length) { util.toast('这一周没有课'); return; }
-    canvas.exportAndSave(this, '#card', this._sharePosterOpt());
+
+  exportImg() { this.openShare(); },
+  openShare() {
+    if (this._tapBlocked()) return;
+    this._prepareShare(true);
   },
-  _shareOpenOpts() {
-    if (this._tapBlocked()) return null;
-    const all = this._courses || [];
-    if (!all.length) { util.toast('课表是空的'); return null; }
-    const got = this._weekCourseList();
-    if (!got.list.length) { util.toast('这一周没有课'); return null; }
-    return {
-      title: (got.wk ? ('第 ' + got.wk + ' 周课表') : '课程表') + ' · ' + got.list.length + ' 门课',
-      view: sharecard.buildTtView({
-        courses: got.list, wk: got.wk, weekRange: this.data.weekRange, term: this._term, time: util.timeStr()
-      }),
-      posterOpt: this._sharePosterOpt()
-    };
-  },
-  openShare() { shareflow.open(this, this._shareOpenOpts()); },
   closeShare() { shareflow.close(this); },
-  shareImage() { shareflow.shareImage(this); },
-  onShareAppMessage() {
-    const wk = this.data.wk;
-    const n = this._weekCourseList().list.length;
-    return share.message({
-      title: '班级课表｜第 ' + (wk || '?') + ' 周' + (n ? (' · ' + n + ' 门课') : ''),
-      path: '/pages/tt/tt',
-      query: wk ? ('wk=' + wk) : '',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.tt
-    });
+  retryShare() { this._prepareShare(true); },
+  shareImage() {
+    const current = this._prepareShare(false);
+    const path = current && current.id && current.expires > Date.now() ? '/pages/tt/tt?ts=' + current.id : '';
+    shareflow.shareImage(this, path);
+  },
+  onShareAppMessage(e) {
+    const current = this._prepareShare(false);
+    const fallback = share.message();
+    if (!current) return fallback;
+    const entry = this._shareEntry;
+    const message = id => id ? share.message({
+      title: current.model.title, path: '/pages/tt/tt', query: { ts: id },
+      imageUrl: (entry && entry.data.shareImg) || sharecard.FALLBACK.tt
+    }) : fallback;
+    if (current.id && current.expires > Date.now()) return message(current.id);
+    // The native menu supports a bounded async friend share. An unprepared route uses the general tool card.
+    if (e && e.from === 'button') return fallback;
+    return Object.assign({}, fallback, { promise: this._prepareRoute(current).then(message) });
   },
   onShareTimeline() {
-    const wk = this.data.wk;
-    const n = this._weekCourseList().list.length;
-    return share.timeline({
-      title: '班级课表｜第 ' + (wk || '?') + ' 周' + (n ? (' · ' + n + ' 门课') : ''),
-      query: wk ? ('wk=' + wk) : '',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.tt
-    });
+    const current = this._prepareShare(false);
+    const fallback = { title: '班级工具站', query: 'ts=unavailable' };
+    if (!current) return fallback;
+    const timeline = id => id ? {
+      title: current.model.title, query: 'ts=' + id,
+      ...(current.timeline ? { imageUrl: current.timeline } : {})
+    } : fallback;
+    if (current.id && current.expires > Date.now()) return timeline(current.id);
+    if (share.sdkAtLeast(3, 12)) {
+      return Object.assign({}, fallback, { promise: this._prepareRoute(current).then(timeline) });
+    }
+    return fallback;
   },
   openMap(e) {
     const target = e && e.currentTarget && e.currentTarget.dataset;

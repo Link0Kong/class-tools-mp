@@ -1,0 +1,57 @@
+'use strict';
+
+const { ID, PAGE } = require('../../utils/resultshare.js');
+const identity = require('../../utils/identity.js');
+const cloud = require('../../utils/cloud.js');
+const share = require('../../utils/share.js');
+
+Page({
+  data: { state: 'loading', error: '', result: null, canVerify: false },
+  onLoad(options) { this._id = String((options || {}).rs || ''); },
+  onShow() {
+    share.enable();
+    if (!this.data.result || this._revision !== identity.revision() || this._expiry <= Date.now()) this.load();
+  },
+  onUnload() { this._dead = true; },
+  verify() {
+    if (!ID.test(this._id)) return;
+    if (identity.has()) identity.clear();
+    wx.reLaunch({ url: '/pages/identity/identity?resultShare=' + this._id });
+  },
+  load() {
+    if (this._loading) return;
+    if (!ID.test(this._id)) {
+      this.setData({ state: 'error', error: '分享入口无效' });
+      return;
+    }
+    if (!identity.has()) { this.verify(); return; }
+    this._loading = true;
+    this.setData({ state: 'loading', result: null, canVerify: false });
+    cloud.resultShareGet(this._id).then(response => {
+      if (this._dead) return;
+      const data = response.data || {};
+      if (data.ok && data.snapshot) {
+        this._revision = identity.revision();
+        this._expiry = Date.parse(data.expiresAt);
+        this.setData({ state: 'data', result: data.snapshot });
+        return;
+      }
+      if (response.error === 'http401') { this.verify(); return; }
+      const code = data.error || response.error;
+      const denied = ['forbidden', 'http403'].includes(code);
+      const errors = { missing: '分享内容不存在', expired: '分享内容已过期' };
+      this.setData({ state: 'error', canVerify: denied, error: denied ? '当前身份无法查看此内容' : errors[code] || '暂时无法读取分享内容' });
+    }).finally(() => { this._loading = false; });
+  },
+  openProof() {
+    const proof = this.data.result && this.data.result.proof;
+    if (proof) wx.navigateTo({ url: '/pages/drawrec/drawrec?id=' + encodeURIComponent(proof) });
+  },
+  onShareAppMessage() {
+    return this.data.result ? share.message({ path: PAGE, query: { rs: this._id }, title: this.data.result.title }) : share.message();
+  },
+  onShareTimeline() {
+    return share.timeline({ query: { rs: this._id }, title: this.data.result && this.data.result.title });
+  }
+});
+

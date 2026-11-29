@@ -36,6 +36,7 @@ const SORT_LABEL = { draw: '按抽取顺序', num: '按序号升序', desc: '从
 const PROOF_SLOW_MS = 6000;   // 存证超过约 6s 未回包 → 按「未存证」展示（请求仍在，成功后会自愈）
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     state: 'loading',            // 结果区：loading | empty | error | data
     errorText: '',
@@ -616,6 +617,7 @@ Page(shareflow.install({
     const st = flow.getFlow().draw || {};
     return {
       title: this._shareInfo().title,
+      proofId: this._shareInfo().path === '/pages/drawrec/drawrec' ? st.proof.id : '',
       view: sharecard.buildDrawView({
         rows: this.data.rows,
         cfg: this.data.cfg,
@@ -652,7 +654,7 @@ Page(shareflow.install({
     if (sig === this._shareSig && this._shareImg) return;
     this._shareSig = sig;
     const self = this;
-    sharecard.render(this, 'shareCanvas', view).then(function (p) {
+    shareflow.renderCard(this, 'shareCanvas', view).then(function (p) {
       if (!self._dead && self._shareSig === sig && p) self._shareImg = p;
     }).catch(function () { /* 画图失败：分享继续用静态封面 */ });
   },

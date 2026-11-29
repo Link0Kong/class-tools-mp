@@ -4,6 +4,7 @@
     "pages/index/index",
     "pages/draw/draw",
     "pages/tt/tt",
+    "pages/shared-result/shared-result",
     "pages/me/me",
     "pages/data/data",
     "pages/legal/legal",

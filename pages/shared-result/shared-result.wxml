@@ -1,0 +1,23 @@
+<page-meta page-style="{{themeStyle}}" />
+<view class="page {{themeClass}}">
+  <view wx:if="{{state === 'loading'}}" class="m3-card t-body-m">正在读取分享内容…</view>
+  <view wx:elif="{{state === 'error'}}" class="m3-card">
+    <text class="t-body-m">{{error}}</text>
+    <button size="mini" bindtap="load">重试</button>
+    <button wx:if="{{canVerify}}" size="mini" bindtap="verify">重新验证身份</button>
+  </view>
+  <block wx:else>
+    <view class="m3-card">
+      <view class="t-title-l">{{result.title}}</view>
+      <view wx:if="{{result.sub}}" class="t-body-m">{{result.sub}}</view>
+      <view wx:for="{{result.config}}" wx:key="index" class="rs-row">{{item[0]}} · {{item[1]}}</view>
+    </view>
+    <view wx:for="{{result.blocks}}" wx:key="index" class="m3-card">
+      <view wx:if="{{item.label}}" class="t-title-m">{{item.label}}</view>
+      <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="index" class="rs-row">{{line}}</view>
+    </view>
+    <button wx:if="{{result.proof}}" size="mini" bindtap="openProof">查看抽签存证</button>
+    <view class="rs-foot">{{result.foot}}<text wx:if="{{result.rec}}"> · {{result.rec}}</text></view>
+  </block>
+</view>
+

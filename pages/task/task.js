@@ -100,6 +100,7 @@ function attsOf(t) {
 }
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     state: 'data',
     errorText: '',
@@ -1080,22 +1081,35 @@ Page(shareflow.install({
     if (!open.length && !done.length) { util.toast('任务列表是空的'); return null; }
     return {
       title: '我的任务 · 未完成 ' + open.length + ' 条',
-      view: sharecard.buildTaskView({ open: open, done: done, nick: identity.name(), time: time })
+      view: sharecard.buildTaskView({ open: open, done: done, nick: identity.name(), time: time }),
+      posterOpt: {
+        title: '任务清单',
+        blocks: [['未完成', open], ['已完成', done]].filter(x => x[1].length).map(([state, items]) => ({
+          label: state + '（' + items.length + '）',
+          lines: items.map(t => [t.title, t.listName, t.dueText].filter(Boolean).join(' · '))
+        })),
+        foot: '生成时间 ' + time, rec: util.recId('TASK')
+      }
     };
   },
   _detailShareOpts(d) {
     const lines = (d.steps || []).slice(0, 6).map(function (s, i) {
-      return { label: s.done ? '✓ 步骤' : '步骤 ' + (i + 1), text: s.text + (s.note ? (' · ' + s.note) : '') };
+      return { label: (s.done ? '✓ 步骤 ' : '步骤 ') + (i + 1), text: s.text };
     });
-    if (!lines.length && d.hasNotes) lines.push({ label: '备注', text: String(d.notes || '').slice(0, 80) });
     return {
-      title: d.title,
+      title: d.title, taskQuery: this._shareTaskQuery(d),
+      posterOpt: {
+        title: d.title, sub: [d.listName, d.dueText, d.done ? '已完成' : '未完成'].filter(Boolean).join(' · '),
+        blocks: (d.steps || []).length ? [{ label: '步骤', lines: d.steps.map((step, i) =>
+          (i + 1) + '. ' + (step.done ? '已完成 · ' : '未完成 · ') + step.text) }] : [],
+        foot: '生成时间 ' + util.timeStr(), rec: util.recId('TASK')
+      },
       view: sharecard.buildTaskView({
         focus: {
           title: d.title,
-          subtitle: [d.listName, d.dueText, d.done ? '已完成' : ''].filter(Boolean).join(' · '),
+          subtitle: [d.listName, d.dueText, d.done ? '已完成' : '未完成'].filter(Boolean).join(' · '),
           lines: lines,
-          note: d.remindText ? ('提醒：' + d.remindText) : ''
+          note: (d.steps || []).length > 6 ? '其余步骤可打开查看' : ''
         },
         open: [], done: [], time: util.timeStr()
       })
@@ -1105,13 +1119,14 @@ Page(shareflow.install({
   closeShare() { shareflow.close(this); },
   shareImage() { shareflow.shareImage(this); },
   onShareAppMessage() {
-    const d = this.data.detail;
-    const title = d.show && d.task ? ('任务｜' + d.task.title) : ('我的任务｜未完成 ' + (this.data.tasks || []).length + ' 条');
+    const entry = this.data.shareSheet && this._shareEntry;
+    const opts = entry && entry.opts;
+    const detail = this.data.detail;
+    const query = opts ? opts.taskQuery : detail.show && this._shareTaskQuery(detail.task);
     return share.message({
-      title: title,
-      path: '/pages/task/task',
-      query: d.show && d.task ? this._shareTaskQuery(d.task) : '',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.task
+      title: query ? ('任务｜' + (opts ? opts.title : detail.task.title)) : '班级工具｜任务',
+      path: '/pages/task/task', query: query || '',
+      imageUrl: query && this.data.shareImg || sharecard.FALLBACK.task
     });
   },
   onShareTimeline() {

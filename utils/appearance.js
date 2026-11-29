@@ -244,7 +244,10 @@ function notifyPages() {
       const patch = {};
       if (d.themeStyle !== st.style) patch.themeStyle = st.style;
       if (d.themeClass !== st.cls) patch.themeClass = st.cls;
-      if (Object.keys(patch).length) p.setData(patch);
+      if (Object.keys(patch).length) {
+        p.setData(patch);
+        if (typeof p.onAppearanceChange === 'function') p.onAppearanceChange();
+      }
     } catch (e) { /* 单页失败不影响其它页 */ }
   });
 }

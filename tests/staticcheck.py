@@ -56,6 +56,8 @@ missing=[]
 for p in pages:
     js=open(p+'.js',encoding='utf-8').read(); wxml=open(p+'.wxml',encoding='utf-8').read()
     handlers=set(re.findall(r'(?:bind|catch)[:]?[a-zA-Z]+="([A-Za-z_$][\w$]*)"',wxml))
+    if 'Page(shareflow.install(' in js:
+        handlers -= {'retryShare', 'saveShare'}
     for h in sorted(handlers):
         if not re.search(r'\b(function\s+'+re.escape(h)+r'\b|'+re.escape(h)+r'\s*[:(])',js):
             missing.append((p,h))

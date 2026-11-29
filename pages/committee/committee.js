@@ -36,6 +36,7 @@ function fmtSync(ts) {
 }
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     tab: 'committee',
     query: '',
@@ -390,6 +391,13 @@ Page(shareflow.install({
     if (!this.data.list.length) { util.toast('名单还没加载出来'); return null; }
     return {
       title: this._shareTitle(),
+      posterOpt: {
+        title: '班级名单 · ' + (TAB_LABEL[this.data.tab] || '名单'),
+        sub: '仅姓名、座号及页面显示的职务',
+        blocks: [{ label: '成员（' + this.data.list.length + '）',
+          lines: this.data.list.map(m => [m.seat != null ? '座 ' + m.seat : '', m.name, m.role].filter(Boolean).join(' · ')) }],
+        foot: '生成时间 ' + util.timeStr(), rec: util.recId('ROSTER')
+      },
       view: sharecard.buildRosterView({
         tab: this.data.tab, list: this.data.list, counts: this.data.counts, time: util.timeStr()
       })

@@ -1,45 +1,34 @@
 'use strict';
-// utils/shareflow.js —— 统一「分享弹层」流程（预览图 + 图片分享 / 微信卡片分享）
-//
-// 页面用法：
-//   Page(shareflow.install({
-//     data: {...},
-//     _shareOpenOpts() {
-//       return {
-//         title: '分享标题',
-//         view: sharecard.buildXxxView(...),   // 5:4 微信卡片封面
-//         posterOpt: { ...canvas.drawCard 参数 } // 可选：图片分享用的完整长图
-//       };
-//     },
-//     onShareAppMessage() { ... imageUrl: this.data.shareImg || FALLBACK ... }
-//   }));
-//
-// install 注入：data.shareSheet/shareBusy/shareImg/sharePoster/shareTitle/shareHint，
-// 以及 openShare / closeShare / shareImage 三个方法。页面 WXML 需要：
-//   <share-sheet show="{{shareSheet}}" preview="{{shareImg}}" preview-alt="{{sharePoster}}" ... />
-//   <canvas type="2d" id="shareCanvas" class="share-canvas"></canvas>
-// 有 posterOpt 时还需要页面已有的 <canvas type="2d" id="card" class="exp-canvas"></canvas>。
 const canvas = require('./canvas.js');
 const sharecard = require('./sharecard.js');
 const util = require('./util.js');
+const resultshare = require('./resultshare.js');
+const share = require('./share.js');
 
 // 图片分享：优先调起微信原生「发送给朋友 / 保存到相册」；旧基础库/低版本降级保存相册。
-function showImage(path) {
+function showImage(path, entrancePath) {
   path = String(path || '');
   if (!path) { util.toast('预览图还没生成，请稍候'); return; }
   if (path.indexOf('/images/') === 0) { util.toast('预览图生成失败，请稍后重试'); return; }
-  if (typeof wx.showShareImageMenu === 'function') {
+  if (typeof wx.showShareImageMenu === 'function' && share.sdkAtLeast(3, 2)) {
     wx.showShareImageMenu({
       path: path,
+      needShowEntrance: !!entrancePath,
+      ...(entrancePath ? { entrancePath } : {}),
       fail: function (err) {
         const msg = String((err && err.errMsg) || '');
         if (/cancel/i.test(msg)) return;
-        saveImage(path);
+        previewImage(path);
       }
     });
     return;
   }
-  saveImage(path);
+  previewImage(path);
+}
+
+function previewImage(path) {
+  if (typeof wx.previewImage === 'function') wx.previewImage({ urls: [path], current: path });
+  else util.toast('当前微信无法发送图片，可保存后发送');
 }
 
 function saveImage(path) {
@@ -63,7 +52,7 @@ function saveImage(path) {
   });
 }
 
-function finishLater(page, fn, ms) {
+function finishLater(fn, ms) {
   return new Promise(function (resolve) {
     let done = false;
     const timer = setTimeout(function () { if (!done) { done = true; resolve(null); } }, ms);
@@ -73,7 +62,7 @@ function finishLater(page, fn, ms) {
         done = true;
         clearTimeout(timer);
         resolve(p || null);
-      });
+      }, () => !done);
     } catch (e) { if (!done) { done = true; clearTimeout(timer); resolve(null); } }
   });
 }
@@ -88,77 +77,103 @@ function enqueue(fn) {
   return p;
 }
 
-function renderCard(page, canvasId, view) {
+function renderCard(page, canvasId, view, square) {
   return enqueue(function () {
-    return finishLater(page, function (done) {
-      sharecard.render(page, canvasId || 'shareCanvas', view).then(done).catch(function () { done(null); });
+    return finishLater(function (done) {
+      sharecard.render(page, canvasId || 'shareCanvas', view, square).then(done).catch(function () { done(null); });
     }, 3000);
   });
 }
 
-// 长图（完整导出卡）：失败/超时返回 null，页面继续用 5:4 卡片分享。
 function renderPoster(page, selector, opt) {
   return enqueue(function () {
-    return finishLater(page, function (done) {
+    return finishLater(function (done, active) {
       let sel = String(selector || '#card');
       if (sel.charAt(0) !== '#' && sel.charAt(0) !== '.') sel = '#' + sel;
-      canvas.exportCard(page, sel, opt).then(done).catch(function () { done(null); });
+      const job = typeof opt === 'function' ? canvas.exportDrawing(page, sel, opt, active) : canvas.exportCard(page, sel, opt, active);
+      job.then(done, () => done(null));
     }, 8000);
   });
 }
 
-// 打开弹层：并行生成 5:4 卡片封面 + 可选完整长图；先出哪个都不阻塞弹层。
-function open(page, opts) {
-  opts = opts || {};
-  if (!page || page._dead) return;
-  if (!opts.view && !opts.posterOpt) return;
-  if (page.data.shareBusy) return;
-  const title = String(opts.title || '班级动态');
-  page.setData({
-    shareSheet: true,
-    shareBusy: true,
-    shareImg: '',
-    sharePoster: '',
-    shareTitle: title,
-    shareHint: ''
-  }, function () {
-    let card = null;
-    let poster = null;
-    const jobs = [];
-    if (opts.view) {
-      jobs.push(renderCard(page, opts.cardCanvas, opts.view).then(function (p) { card = p; }));
-    }
-    if (opts.posterOpt) {
-      jobs.push(renderPoster(page, opts.posterCanvas || 'card', opts.posterOpt).then(function (p) { poster = p; }));
-    }
-    const settle = function () {
-      if (page._dead || !page.data.shareSheet) return;
-      let hint = '';
-      if (!card && !poster) hint = '预览图生成失败，请关闭后重试';
-      else if (!card) hint = '卡片封面生成失败，微信卡片将使用默认封面';
-      else if (opts.posterOpt && !poster) hint = '长图生成失败，图片分享将发送 5:4 分享图';
-      page.setData({
-        shareImg: card || '',
-        sharePoster: poster || '',
-        shareBusy: false,
-        shareHint: hint
+function setResult(page, entry, field, value) {
+  if (page._dead || page._shareEntry !== entry) return;
+  entry.data[field] = value || '';
+  entry.data[field === 'sharePoster' ? 'sharePosterPending' : 'shareCardPending'] = false;
+  page.setData(entry.data);
+}
+
+function prepare(page, opts, show) {
+  if (!opts || page._dead || (!opts.view && !opts.posterOpt && !opts.cardDraw)) return null;
+  let entry = page._shareEntry;
+  if (!entry || (opts.key ? entry.opts.key !== opts.key : entry.opts !== opts)) {
+    entry = { opts, jobs: {}, data: {
+      shareTitle: opts.title || '班级动态', shareImg: '', sharePoster: '',
+      sharePosterPending: false, shareCardPending: false, shareHasPoster: !!opts.posterOpt
+    } };
+    page._shareEntry = entry;
+    if (opts.result) entry.snapshot = resultshare.from(opts);
+    if (entry.snapshot) page.setData({ shareRouteState: '' });
+  }
+  function run(field, pending, render) {
+    if (entry.data[field] || entry.jobs[field]) return;
+    entry.data[pending] = true;
+    entry.jobs[field] = render().then(path => {
+      delete entry.jobs[field];
+      setResult(page, entry, field, path);
+      return path;
+    });
+  }
+  if (show && opts.posterOpt) {
+    run('sharePoster', 'sharePosterPending', () => renderPoster(page, opts.posterCanvas || 'card', opts.posterOpt));
+  }
+  run('shareImg', 'shareCardPending', () => opts.cardDraw
+    ? renderPoster(page, opts.cardCanvas || 'shareCanvas', opts.cardDraw)
+    : renderCard(page, opts.cardCanvas, opts.view));
+  page.setData(Object.assign({}, entry.data, show ? { shareSheet: true } : {}));
+  if (show && entry.snapshot) {
+    resultshare.prepare(page, entry);
+    if (!entry.timeline && !entry.jobs.timeline) {
+      entry.jobs.timeline = renderCard(page, opts.cardCanvas, opts.view, true).then(path => {
+        delete entry.jobs.timeline;
+        entry.timeline = path;
       });
-    };
-    Promise.all(jobs).then(settle, settle);
-  });
+    }
+  }
+  return entry;
+}
+
+function open(page, opts) {
+  if (page && page.data.shareSheet && (!opts || !opts.key)) return;
+  if (opts && page.shareResult) opts.result = true;
+  return prepare(page, opts, true);
 }
 
 function close(page) {
-  if (!page) return;
-  page.setData({ shareSheet: false, shareImg: '', sharePoster: '', shareBusy: false, shareHint: '' });
+  if (page._shareEntry && !page._shareEntry.opts.key) {
+    invalidate(page);
+    return;
+  }
+  page.setData({ shareSheet: false });
 }
 
-// 图片分享：优先完整长图；长图失败时退回 5:4 卡片。
-function shareImage(page) {
-  if (!page) return;
-  const path = page.data.sharePoster || page.data.shareImg;
-  if (page.data.shareBusy) { util.toast('预览图生成中，请稍候'); return; }
-  showImage(path);
+function invalidate(page) {
+  page._shareEntry = null;
+  page.setData({ shareImg: '', sharePoster: '', shareSheet: false });
+}
+
+function retry(page) {
+  if (page._shareEntry) prepare(page, page._shareEntry.opts, true);
+}
+
+function fullImage(page) {
+  return page.data.shareHasPoster ? page.data.sharePoster : page.data.shareImg;
+}
+
+function shareImage(page, entrancePath) {
+  const path = fullImage(page);
+  if (path) showImage(path, entrancePath || resultshare.path(page._shareEntry));
+  else retry(page);
 }
 
 // 给 Page 注入分享弹层需要的 data 与三个方法；页面只需实现 _shareOpenOpts()。
@@ -166,12 +181,45 @@ function install(def) {
   def = def || {};
   def.data = Object.assign({
     shareSheet: false,
-    shareBusy: false,
     shareImg: '',
     sharePoster: '',
     shareTitle: '',
-    shareHint: ''
   }, def.data || {});
+  if (def.shareResult) {
+    const load = def.onLoad, show = def.onShow, hide = def.onHide;
+    def.onLoad = function (options) {
+      if (options && options.rs !== undefined) {
+        this._sharingRedirect = true;
+        wx.redirectTo({ url: resultshare.PAGE + '?rs=' + encodeURIComponent(String(options.rs).slice(0, 32)) });
+        return;
+      }
+      if (load) load.apply(this, arguments);
+    };
+    def.onShow = function () { if (!this._sharingRedirect && show) show.apply(this, arguments); };
+    def.onHide = function () { if (!this._sharingRedirect && hide) hide.apply(this, arguments); };
+    const message = def.onShareAppMessage, timeline = def.onShareTimeline;
+    def.onShareAppMessage = function () {
+      if (this.data.shareSheet && this._shareEntry && this._shareEntry.snapshot) return resultshare.message(this._shareEntry);
+      return message.apply(this, arguments);
+    };
+    def.onShareTimeline = function () {
+      const entry = this.data.shareSheet && this._shareEntry;
+      const target = resultshare.path(entry);
+      if (target) return { title: entry.opts.title, query: 'rs=' + entry.route.id, ...(entry.timeline ? { imageUrl: entry.timeline } : {}) };
+      return timeline.apply(this, arguments);
+    };
+  }
+  const unload = def.onUnload;
+  def.onUnload = function () {
+    if (!this._sharingRedirect && unload) unload.apply(this, arguments);
+    this._dead = true;
+    this._shareEntry = null;
+  };
+  if (!def.retryShare) def.retryShare = function () { retry(this); };
+  def.saveShare = function () {
+    const path = fullImage(this);
+    if (path) saveImage(path);
+  };
   if (typeof def._shareOpenOpts !== 'function') def._shareOpenOpts = function () { return {}; };
   if (typeof def.openShare !== 'function') def.openShare = function () { open(this, this._shareOpenOpts()); };
   if (typeof def.closeShare !== 'function') def.closeShare = function () { close(this); };
@@ -180,7 +228,7 @@ function install(def) {
 }
 
 module.exports = {
-  open: open,
+  open: open, prepare, invalidate, retry,
   close: close,
   showImage: showImage,
   saveImage: saveImage,

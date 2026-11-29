@@ -34,6 +34,7 @@ function sameSeats(a, b) {
 }
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     state: 'loading',
     errorText: '',

@@ -87,6 +87,7 @@ function isDone(d, h) {
 function isHidden(d, h) { return h.id ? !!(d.hwHide && d.hwHide[h.id]) : false; }
 
 Page(shareflow.install({
+  shareResult: true,
   data: {
     state: 'loading',
     errorText: '',
@@ -634,7 +635,7 @@ Page(shareflow.install({
     if (this.data.done.length) {
       blocks.push({
         label: '已完成（' + this.data.done.length + '）',
-        lines: this.data.done.map(function (h) { return '✓ ' + (h.subject ? '【' + h.subject + '】' : '') + h.content; })
+        lines: this.data.done.map(function (h) { return '✓ ' + (h.subject ? '【' + h.subject + '】' : '') + h.content + '  —— ' + h.dueInfo.txt; })
       });
     }
     return {

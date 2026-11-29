@@ -307,7 +307,7 @@ async function run(outerTest) {
     assert.ok(/<share-sheet[^>]*preview="\{\{shareImg\}\}"/.test(wxml) && /preview-alt="\{\{sharePoster\}\}"/.test(wxml), '分享弹层缺少卡片/长图预览');
     assert.ok(/bind:image="shareAsImage"/.test(wxml), '分享弹层缺少图片分享事件');
     assert.ok(/open-type="share"/.test(sheet) && /class="ss-opt ss-opt--btn"/.test(sheet), '统一弹层缺少微信卡片分享按钮');
-    assert.ok(/sharecard\.buildNoticeView/.test(js) && /shareflow\.renderPoster/.test(js), '通知分享应生成 5:4 卡片与长图');
+    assert.ok(/sharecard\.buildNoticeView/.test(js) && /shareflow\.prepare\(this, \{ title: card\.title, view, posterOpt/.test(js), '通知分享应生成 5:4 卡片与长图');
     assert.ok(/'gid=' \+ encodeURIComponent\(gid\)/.test(js), '微信卡片应带 gid 深链');
     assert.ok(/班级通知｜/.test(js), '卡片分享标题应带通知标题');
   });
@@ -328,7 +328,7 @@ async function run(outerTest) {
       assert.ok(/<share-sheet/.test(wxml), p + ' 缺少分享弹层');
       assert.ok(/id="shareCanvas"/.test(wxml), p + ' 缺少 5:4 分享卡画布');
       assert.ok(/bindtap="openShare"/.test(wxml), p + ' 缺少分享入口');
-      assert.ok(/shareflow\.install/.test(js) && /_shareOpenOpts/.test(js), p + ' 未接 shareflow');
+      assert.ok(/shareflow\.install/.test(js) && /(?:_shareOpenOpts|_prepareShare)/.test(js), p + ' 未接 shareflow');
       assert.strictEqual(json.usingComponents['share-sheet'], '/components/share-sheet/index', p + ' 未注册 share-sheet');
     });
   });
@@ -342,12 +342,13 @@ async function run(outerTest) {
     assert.ok(/点名统计/.test(src('pages/roll/roll.js')), '点名分享卡缺少统计信息');
   });
 
-  await T('分享 D10：统一分享弹层支持 5:4 卡片 / 长图切换，两个分享选项与无障碍点按区', async function () {
+  await T('分享 D10：统一分享弹层支持 5:4 卡片 / 长图切换，发送、保存与无障碍点按区', async function () {
     const wxml = src('components/share-sheet/index.wxml');
     const wxss = src('components/share-sheet/index.wxss');
-    assert.ok(/previewAlt/.test(wxml) && /分享长图/.test(wxml), '弹层缺少长图预览切换');
+    assert.ok(/previewAlt/.test(wxml) && /完整图片/.test(wxml), '弹层缺少长图预览切换');
     assert.ok(/open-type="share"/.test(wxml), '弹层缺少微信卡片分享按钮');
     assert.ok(/bindtap="onImage"/.test(wxml), '弹层缺少图片分享选项');
+    assert.ok(/bindtap="onSave"/.test(wxml), '弹层缺少保存选项');
     assert.ok(/min-height:\s*104rpx/.test(wxss), '分享选项点按区不足 104rpx');
   });
 
