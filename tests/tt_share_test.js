@@ -54,9 +54,23 @@ test('a full week keeps weekend, overlap lanes, merged periods, late class and m
   assert.ok(deep.words.some(w => w.color === colors.colors(true)[first.ci][1]));
   for (const [mode, ratio] of [['card', 1.25], ['timeline', 1]]) {
     const card = {};
-    renderer.draw(drawing().ctx, card, renderer.model(page.data, ''), mode);
+    const cover = drawing();
+    renderer.draw(cover.ctx, card, renderer.model(page.data, ''), mode);
     assert.equal(card.width / card.height, ratio);
+    assert.deepEqual(cover.words.map(w => w.text).filter(t => /^第\d+节$/.test(t)), ['第1节', '第2节', '第3节', '第4节']);
+    assert.ok(cover.words.some(w => w.text === '预览第 1–4 节 · 打开查看完整课表'));
   }
+});
+
+test('a week with only evening classes shows the final four periods on the cover', () => {
+  const { page } = timetable();
+  page._courses = page._courses.filter(c => c.start === 12);
+  page.refresh();
+  const cover = drawing();
+  renderer.draw(cover.ctx, {}, renderer.model(page.data, ''), 'card');
+  const text = cover.words.map(w => w.text);
+  assert.deepEqual(text.filter(t => /^第\d+节$/.test(t)), ['第9节', '第10节', '第11节', '第12节']);
+  assert.match(text.join(''), /晚间读书会/);
 });
 
 test('selected day and empty day are frozen, and switching week reuses parity selection', () => {

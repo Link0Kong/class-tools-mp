@@ -124,8 +124,9 @@ function draw(g, node, m, mode) {
   g.fillStyle = p['card-b'];
   g.fillRect(0, 0, W, H);
   box(32, 24, 686, H - 48, 28, p['card-a']);
-  label(m.title, X, 82, 38, p.title, 800, 630);
-  label(m.sub, X, 119, 23, p.text, 500, 630);
+  label(m.title, X, 82, cover ? 46 : 38, p.title, 800, 630);
+  label(m.sub, X, cover ? 124 : 119, cover ? 28 : 23, p.text, 500, 630);
+  let coverFoot = '打开查看完整课表';
   if (m.isDay) {
     let y = gridTop;
     if (!day.length) label('当天无课', X, y + 55, 30, p.text, 650);
@@ -155,16 +156,27 @@ function draw(g, node, m, mode) {
     }
   } else {
     const y0 = gridTop + headH;
-    const coverRow = Math.floor((H - 82 - y0) / Math.max(1, m.rows.length));
-    const top = i => cover ? i * coverRow : week.offsets[i];
+    // Keep four tall rows on the cover. If the top of the week is empty,
+    // preview from the first scheduled period so the card still shows courses.
+    const firstCourse = cover ? Math.min(...week.cols.flat().map(b => b.start)) : 0;
+    const startRow = cover && firstCourse >= 4 && Number.isFinite(firstCourse)
+      ? Math.min(firstCourse, Math.max(0, m.rows.length - 4)) : 0;
+    const endRow = cover ? Math.min(startRow + 4, m.rows.length) : m.rows.length;
+    const visibleRows = m.rows.slice(startRow, endRow);
+    if (cover && visibleRows.length && (startRow || endRow < m.rows.length)) {
+      coverFoot = '预览第 ' + visibleRows[0].p + '–' + visibleRows[visibleRows.length - 1].p + ' 节 · 打开查看完整课表';
+    }
+    const coverRow = Math.floor((H - 82 - y0) / Math.max(1, visibleRows.length));
+    const top = i => cover ? (i - startRow) * coverRow : week.offsets[i];
     const rowHeight = i => cover ? coverRow : week.heights[i];
-    const h = top(m.rows.length);
+    const h = top(endRow);
     box(X, gridTop, labelW - 3, headH - 3, 12, p['label-bg']);
     label('节次', X + 17, gridTop + 34, 22, p.title, 700);
-    m.rows.forEach((r, i) => {
+    visibleRows.forEach((r, index) => {
+      const i = startRow + index;
       const y = y0 + top(i);
       box(X, y + 2, labelW - 3, rowHeight(i) - 4, cover ? 5 : 12, p['label-bg']);
-      label('第' + r.p + '节', X + 10, y + (cover ? 19 : 29), cover ? 15 : 21, p.title, 700);
+      label('第' + r.p + '节', X + 10, y + 29, cover ? 23 : 21, p.title, 700);
       if (!cover) {
         label(r.t1, X + 10, y + 54, 18, p.text);
         label(r.t2, X + 10, y + 77, 18, p.text);
@@ -173,22 +185,28 @@ function draw(g, node, m, mode) {
     m.head.forEach((d, i) => {
       const x = X + labelW + i * m.colW;
       box(x + 2, gridTop, m.colW - 4, headH - 3, 12, d.today ? p['today-bg'] : p['label-bg']);
-      label(d.n, x + 8, gridTop + 23, 20, p.title, 700);
-      label(d.d, x + 8, gridTop + 46, 18, p.text);
-      if (d.today) label('今天', x + m.colW - 32, gridTop + 46, 12, p.text, 650, 29);
+      label(d.n, x + 8, gridTop + 23, cover ? 24 : 20, p.title, 700);
+      label(d.d, x + 8, gridTop + 46, cover ? 21 : 18, p.text);
+      if (d.today && !cover) label('今天', x + m.colW - 32, gridTop + 46, 12, p.text, 650, 29);
       box(x, y0, m.colW, h, 0, p['grid-mask']);
-      m.rows.forEach((r, j) => box(x + 2, y0 + top(j) + 2, m.colW - 4, rowHeight(j) - 4, cover ? 5 : 12, p['grid-bg']));
+      visibleRows.forEach((r, index) => {
+        const i = startRow + index;
+        box(x + 2, y0 + top(i) + 2, m.colW - 4, rowHeight(i) - 4, cover ? 8 : 12, p['grid-bg']);
+      });
       week.cols[i].forEach(b => {
         const [bg, fg] = colors[b.c.ci];
         const bx = x + b.c.lane * (m.colW / b.c.lanes) + 3;
-        const by = y0 + top(b.start) + 3;
-        box(bx, by, b.width, top(Math.min(m.rows.length, b.start + b.count)) - top(b.start) - 6, cover ? 5 : 12, bg);
+        const start = Math.max(startRow, b.start);
+        const end = Math.min(endRow, b.start + b.count);
+        if (start >= end) return;
+        const by = y0 + top(start) + 3;
+        const height = top(end) - top(start) - 6;
+        box(bx, by, b.width, height, cover ? 8 : 12, bg);
         if (cover) {
-          const size = b.c.lanes > 1 ? 12 : 14;
+          const size = b.c.lanes > 1 ? 17 : 23;
           const available = b.width - 6;
           if (available < size) return;
-          const height = top(Math.min(m.rows.length, b.start + b.count)) - top(b.start) - 6;
-          const limit = Math.max(1, Math.floor((height - 3) / (size + 2)));
+          const limit = Math.max(1, Math.floor((height - 4) / (size + 4)));
           const titles = lines(b.c.name, available, size, 750);
           const shown = titles.slice(0, limit);
           if (titles.length > limit) {
@@ -196,7 +214,7 @@ function draw(g, node, m, mode) {
             while (tail && g.measureText(tail + '…').width > available) tail = tail.slice(0, -1);
             shown[shown.length - 1] = tail + '…';
           }
-          shown.forEach((t, j) => label(t, bx + 3, by + size + 2 + j * (size + 2), size, fg, 750));
+          shown.forEach((t, j) => label(t, bx + 3, by + size + 2 + j * (size + 4), size, fg, 750));
           return;
         }
         const tx = bx + 5;
@@ -206,7 +224,7 @@ function draw(g, node, m, mode) {
       });
     });
   }
-  label(cover ? '打开查看完整课表' : '生成时间 ' + m.stamp, X, H - 48, 21, p.text, 500);
+  label(cover ? coverFoot : '生成时间 ' + m.stamp, X, H - 48, cover ? 25 : 21, p.text, 500);
 }
 
 module.exports = { ID, lanes, snapshot, model, draw };
