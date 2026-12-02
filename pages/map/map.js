@@ -579,8 +579,13 @@ Page({
     return target ? 'room=' + encodeURIComponent(target) : '';
   },
   onShareAppMessage() {
-    const query = this.shareQuery();
-    return { title: '福建中医药大学旗山校区地图', path: '/pages/map/map' + (query ? '?' + query : '') };
+    const target = this.data.room || (this.data.sel && this.data.sel.name);
+    return share.message({ title: target ? '旗山校区地图 · ' + target : '福建中医药大学旗山校区地图',
+      path: '/pages/map/map', query: this.shareQuery(), imageUrl: '/images/share/map.png' });
   },
-  onShareTimeline() { return { title: '福建中医药大学旗山校区地图', query: this.shareQuery() }; }
+  onShareTimeline() {
+    const target = this.data.room || (this.data.sel && this.data.sel.name);
+    return share.timeline({ title: target ? '旗山校区地图 · ' + target : '福建中医药大学旗山校区地图',
+      query: this.shareQuery(), imageUrl: '/images/share/map.png' });
+  }
 });

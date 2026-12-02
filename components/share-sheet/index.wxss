@@ -25,7 +25,8 @@
   border-style: dashed;
 }
 .ss-ph { font-size: 24rpx; color: var(--md-on-surface-variant, #5C6860); }
-.ss-hint { margin-top: 8rpx; font-size: 21rpx; color: var(--md-error, #A2543E); }
+.ss-hint { display: flex; align-items: center; gap: 12rpx; margin-top: 12rpx; font-size: 22rpx; color: var(--md-error, #A2543E); }
+.ss-hint button { flex: none; margin: 0; }
 
 .ss-opts { display: flex; flex-direction: column; gap: 12rpx; }
 .ss-opt {

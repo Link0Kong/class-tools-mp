@@ -100,7 +100,6 @@ Page(shareflow.install({
     this._dead = true;
     if (this._t) { clearTimeout(this._t); this._t = null; }
     if (this._proofSlowT) { clearTimeout(this._proofSlowT); this._proofSlowT = null; }
-    if (this._shareT) { clearTimeout(this._shareT); this._shareT = null; }
     if (this._onTheme && wx.offThemeChange) { wx.offThemeChange(this._onTheme); this._onTheme = null; }
   },
   onPullDownRefresh() { this.load(); wx.stopPullDownRefresh(); },
@@ -396,10 +395,10 @@ Page(shareflow.install({
   _receiptChanged(id) {
     const current = flow.getFlow().draw;
     if (!this._dead && current && current.rid === id) {
-      this._shareImg = this._shareSig = '';
+      shareflow.invalidate(this);
       this.setData({shareImg:''});
       this.applyProof(current.proof);
-      this._scheduleShareCard();
+      this.refreshShareMenu();
     }
   },
 
@@ -434,7 +433,7 @@ Page(shareflow.install({
       state: rows.length ? 'data' : 'empty'
     });
     this.applyProof(proofFor(st) || null);
-    this._scheduleShareCard();
+    this.refreshShareMenu();
   },
 
 
@@ -594,11 +593,7 @@ Page(shareflow.install({
   },
   onPageScroll(e) { scrollmem.onScroll(this, e); },
 
-  /* ---------------- 原生分享（2026-11-19）：结果页可见按钮 + 具体标题 + 存证深链 ----------------
-   * - 有存证：path=/pages/drawrec/drawrec?id=<存证 id>（点击卡片直达只读存证详情）
-   * - 无存证：path=/pages/draw/draw（带明确标题，至少不是泛品牌文案）
-   * - 5:4 图：结果渲染后异步 canvas 生成，失败/未就绪回退 images/share/draw.png（onShareAppMessage 必须同步返回）
-   */
+  // 存证完成时，结果快照附带已核验记录的入口。
   _shareInfo() {
     const st = flow.getFlow().draw || {};
     const ready = drawproof.proofReady(proofFor(st));
@@ -617,6 +612,7 @@ Page(shareflow.install({
     const st = flow.getFlow().draw || {};
     return {
       title: this._shareInfo().title,
+      fallback: sharecard.FALLBACK.draw,
       proofId: this._shareInfo().path === '/pages/drawrec/drawrec' ? st.proof.id : '',
       view: sharecard.buildDrawView({
         rows: this.data.rows,
@@ -630,49 +626,5 @@ Page(shareflow.install({
   },
   openShare() { shareflow.open(this, this._shareOpenOpts()); },
   closeShare() { shareflow.close(this); },
-  shareImage() { shareflow.shareImage(this); },
-  _scheduleShareCard() {
-    if (this._shareT) { clearTimeout(this._shareT); this._shareT = null; }
-    if (!(this.data.rows || []).length) { this._shareImg = ''; this._shareSig = ''; return; }
-    const self = this;
-    this._shareT = setTimeout(function () {
-      self._shareT = null;
-      self._makeShareCard();
-    }, 180);
-  },
-  _makeShareCard() {
-    if (this._dead || !(this.data.rows || []).length) return;
-    const st = flow.getFlow().draw || {};
-    const view = sharecard.buildDrawView({
-      rows: this.data.rows,
-      cfg: this.data.cfg,
-      proofReady: drawproof.proofReady(proofFor(st)),
-      proofId: st.proof && st.proof.id,
-      time: util.timeStr()
-    });
-    const sig = sharecard.signature(view);
-    if (sig === this._shareSig && this._shareImg) return;
-    this._shareSig = sig;
-    const self = this;
-    shareflow.renderCard(this, 'shareCanvas', view).then(function (p) {
-      if (!self._dead && self._shareSig === sig && p) self._shareImg = p;
-    }).catch(function () { /* 画图失败：分享继续用静态封面 */ });
-  },
-  onShareAppMessage() {
-    const info = this._shareInfo();
-    return share.message({
-      title: info.title,
-      path: info.path,
-      query: info.query,
-      imageUrl: this.data.shareImg || this._shareImg || sharecard.FALLBACK.draw
-    });
-  },
-  onShareTimeline() {
-    const info = this._shareInfo();
-    return share.timeline({
-      title: info.title,
-      query: info.query,
-      imageUrl: this.data.shareImg || this._shareImg || sharecard.FALLBACK.draw
-    });
-  }
+  shareImage() { shareflow.shareImage(this); }
 }));

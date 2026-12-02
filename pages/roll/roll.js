@@ -102,6 +102,7 @@ Page(shareflow.install({
       rollSel: seats,
       sum: { inN: inN, abN: abN, un: raw.length - inN - abN }
     });
+    this.refreshShareMenu();
   },
 
   // —— 名单（只来自班级名单 class_members，按座号选择）——
@@ -146,10 +147,12 @@ Page(shareflow.install({
       posterOpt: {
         title: '本轮点名统计',
         config: [['已到', s.inN || 0], ['请假', s.abN || 0], ['未点', s.un || 0], ['人数', this.data.list.length]],
+        segments: [{ label: '已到', value: s.inN || 0 }, { label: '请假', value: s.abN || 0 }, { label: '未点', value: s.un || 0 }],
         foot: '生成时间 ' + util.timeStr(), rec: util.recId('ROLL')
       },
       view: sharecard.infoView({
-        title: '本轮点名', badge: '点名',
+        layout: 'roll', title: '本轮点名', badge: '点名',
+        segments: [s.inN || 0, s.abN || 0, s.un || 0],
         subtitle: '已到 ' + (s.inN || 0) + ' · 请假 ' + (s.abN || 0) + ' · 未点 ' + (s.un || 0),
         stats: [{ k: '已到', v: s.inN || 0 }, { k: '请假', v: s.abN || 0 }, { k: '未点', v: s.un || 0 }],
         lines: [
@@ -166,20 +169,5 @@ Page(shareflow.install({
   shareImage() { shareflow.shareImage(this); },
   onPageScroll(e) { scrollmem.onScroll(this, e); },
   onHide() { scrollmem.save(this); },
-  onUnload() { scrollmem.save(this); },
-  onShareAppMessage() {
-    const s = this.data.sum || {};
-    return share.message({
-      title: '班级点名 · 已到 ' + (s.inN || 0) + ' / 请假 ' + (s.abN || 0) + ' / 未点 ' + (s.un || 0),
-      path: '/pages/roll/roll',
-      imageUrl: this.data.shareImg || '/images/share/default.png'
-    });
-  },
-  onShareTimeline() {
-    const s = this.data.sum || {};
-    return share.timeline({
-      title: '班级点名 · 已到 ' + (s.inN || 0) + ' / 请假 ' + (s.abN || 0) + ' / 未点 ' + (s.un || 0),
-      imageUrl: this.data.shareImg || '/images/share/default.png'
-    });
-  }
+  onUnload() { scrollmem.save(this); }
 }));

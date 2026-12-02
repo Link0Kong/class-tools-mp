@@ -141,4 +141,5 @@
       </view>
     </view>
   </block>
+  <canvas type="2d" id="shareCanvas" class="share-canvas"></canvas>
 </view>

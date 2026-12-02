@@ -4,6 +4,7 @@ Component({
     show: { type: Boolean, value: false },
     sheetTitle: { type: String, value: '分享' },
     preview: { type: String, value: '' },
+    fallback: { type: String, value: '' },
     previewAlt: { type: String, value: '' },
     titleText: { type: String, value: '' },
     hasPoster: Boolean,
@@ -16,9 +17,13 @@ Component({
     cardLabel: { type: String, value: '分享小程序卡片' },
   },
   data: {
-    previewMode: 'image'
+    previewMode: 'image',
+    cardPreview: ''
   },
   observers: {
+    'preview, fallback, cardPending': function (preview, fallback, pending) {
+      this.setData({ cardPreview: preview || (pending ? '' : fallback) });
+    },
     show: function (show) {
       if (!show) return;
       this.setData({ previewMode: 'image' });
@@ -33,7 +38,7 @@ Component({
     onSave() { this.triggerEvent('save'); },
     onRetry() { this.triggerEvent('retry'); },
     zoom() {
-      const path = this.data.previewMode === 'card' || !this.data.hasPoster ? this.data.preview : this.data.previewAlt;
+      const path = this.data.previewMode === 'card' || !this.data.hasPoster ? this.data.cardPreview : this.data.previewAlt;
       if (path) wx.previewImage({ current: path, urls: [path] });
     },
     onImage() {

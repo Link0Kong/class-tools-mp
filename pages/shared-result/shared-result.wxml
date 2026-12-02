@@ -18,7 +18,9 @@
     </view>
     <button wx:if="{{result.taskSteps}}" size="mini" bindtap="copyTask" disabled="{{copied}}">{{copied ? '已保存为我的任务' : '保存为我的任务'}}</button>
     <button wx:if="{{result.proof}}" size="mini" bindtap="openProof">查看抽签存证</button>
+    <button wx:if="{{shareReady}}" size="mini" open-type="share">转发本次结果</button>
     <view class="rs-foot">{{result.foot}}<text wx:if="{{result.rec}}"> · {{result.rec}}</text></view>
   </block>
+  <canvas type="2d" id="shareCanvas" class="share-canvas"></canvas>
 </view>
 

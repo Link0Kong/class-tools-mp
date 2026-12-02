@@ -10,6 +10,8 @@ const store = require('../../utils/store.js');
 const drawproof = require('../../utils/drawproof.js');
 const util = require('../../utils/util.js');
 const share = require('../../utils/share.js');
+const shareflow = require('../../utils/shareflow.js');
+const sharecard = require('../../utils/sharecard.js');
 
 const NET_ERR = '网络不可用，稍后重试';
 
@@ -134,7 +136,7 @@ Page({
     if (showLoading && !this.data.detail) this.setData({ state: 'loading' });
     const self = this;
     return drawproof.recordGet(id).then(function (r) {
-      if (self._dead) return false;
+      if (self._dead || self._id !== id) return false;
       if (!r || !r.ok || !r.record) {
         self.setData({ state: 'error', errorText: (r && r.reason) || '记录不存在' });
         return false;
@@ -143,6 +145,7 @@ Page({
       const v = drawproof.detailView(r.record, { rosterText: String((store.get() || {}).roster || '') });
       self.setData({ state: 'ready', detail: v, detailId: v.id, errorText: '', qrFail: false }, function () {
         self._drawQr(v.verifyUrl);
+        self._paintShareCover(v);
       });
       return true;
     }).catch(function () {
@@ -200,23 +203,39 @@ Page({
     } catch (e) { this.setData({ qrFail: true }); }
   },
 
+  _paintShareCover(detail) {
+    const view = sharecard.buildDrawView({
+      rows: detail.rows.map(row => ({ n: row.n })),
+      proofReady: true, proofId: detail.id, time: detail.atText
+    });
+    const cover = { id: detail.id };
+    this._cover = cover;
+    const needed = () => !this._dead && this._cover === cover && this._id === cover.id;
+    shareflow.renderCard(this, 'shareCanvas', view, false, needed).then(path => { cover.friend = path; });
+    shareflow.renderCard(this, 'shareCanvas', view, true, needed).then(path => { cover.square = path; });
+  },
+
   /* ---------------- 分享（详情深链 ?id=） ---------------- */
   onShareAppMessage() {
-    const id = this.data.detailId || '';
-    const n = this.data.detail && this.data.detail.rows ? this.data.detail.rows.length : 0;
+    const detail = this.data.state === 'ready' && this.data.detail;
+    const id = (detail && detail.id) || '';
+    const n = (detail && detail.rows.length) || 0;
+    const cover = id && this._cover && this._cover.id === id && this._cover;
     return share.message({
       title: n ? ('抽签结果 · ' + n + ' 个 · 可核验') : '班级抽签存证 · 可核验',
       path: '/pages/drawrec/drawrec' + (id ? ('?id=' + encodeURIComponent(id)) : ''),
-      imageUrl: '/images/share/draw.png'
+      imageUrl: (cover && cover.friend) || sharecard.FALLBACK.draw
     });
   },
   onShareTimeline() {
-    const id = this.data.detailId || '';
-    const n = this.data.detail && this.data.detail.rows ? this.data.detail.rows.length : 0;
+    const detail = this.data.state === 'ready' && this.data.detail;
+    const id = (detail && detail.id) || '';
+    const n = (detail && detail.rows.length) || 0;
+    const cover = id && this._cover && this._cover.id === id && this._cover;
     return share.timeline({
       title: n ? ('抽签结果 · ' + n + ' 个 · 可核验') : '班级抽签存证 · 可核验',
       query: id ? ('id=' + encodeURIComponent(id)) : '',
-      imageUrl: '/images/share/draw.png'
+      imageUrl: (cover && cover.square) || share.timelineImage(sharecard.FALLBACK.draw)
     });
   }
 });

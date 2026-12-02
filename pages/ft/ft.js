@@ -263,6 +263,7 @@ Page(shareflow.install({
       barWidth: any ? Math.max(0, Math.min(100, res.total)) : 0,
       barCls: res.total >= 80 ? '' : (res.total >= 60 ? 'warn' : 'danger')
     });
+    this.refreshShareMenu();
     if (!silent) {
       if (!any) util.toast('先填写至少一项成绩');
       else if (res.miss) util.toast('还有 ' + res.miss + ' 项没填，已按缺项计');
@@ -420,20 +421,17 @@ Page(shareflow.install({
         const d = store.get();
         d.fit = Object.assign({ sex: this.data.sex, grade: this.data.grade }, blankForm());
         store.save();
+        shareflow.invalidate(this);
         this.setData({ form: blankForm(), res: null, state: 'empty', hasData: false, barWidth: 0 });
         this.syncFields();
       }
     });
   },
 
-  _sharePosterOpt() {
+  _sharePosterOpt(result) {
     if (!this.hasAny(this.data.form)) return null;
-    const res = this.data.res || fit.ftCalc(this.saveInput());
-    const lines = res.rows.map(function (r) {
-      const s = r.s == null ? '—' : String(r.s);
-      const p = r.p ? ('  +' + r.p) : '';
-      return r.n + '（' + r.sub + '  ' + r.wt + '%）：' + r.v + '  →  ' + s + p;
-    });
+    const res = result || this.data.res || fit.ftCalc(Object.assign({ sex: this.data.sex, grade: this.data.grade }, this.data.form));
+    const rows = res.rows.map(r => [r.n, r.sub, r.wt + '%', r.v, r.s == null ? '—' : r.s, r.p || '—']);
     return {
       title: '体测成绩',
       sub: (this.data.sex === 'f' ? '女' : '男') + ' · ' + (this.data.grade === '34' ? '大三大四' : '大一大二'),
@@ -444,7 +442,10 @@ Page(shareflow.install({
         ['等级', res.grade],
         ['缺项', String(res.miss)]
       ],
-      blocks: [{ label: '各项得分', lines: lines }],
+      blocks: [{ label: '各项得分', table: {
+        headers: ['项目', '说明', '权重', '成绩', '得分', '加分'],
+        ratios: [0.19, 0.22, 0.13, 0.2, 0.13, 0.13], rows
+      } }],
       foot: '生成时间 ' + util.timeStr(),
       rec: util.recId('FIT')
     };
@@ -457,31 +458,18 @@ Page(shareflow.install({
   },
   _shareOpenOpts(silent) {
     if (!this.hasAny(this.data.form)) { if (!silent) util.toast('先填写成绩'); return null; }
-    const res = this.data.res || fit.ftCalc(this.saveInput());
-    this.setData({ res: res });
+    const res = this.data.res || fit.ftCalc(Object.assign({ sex: this.data.sex, grade: this.data.grade }, this.data.form));
+    if (!silent && !this.data.res) this.setData({ res });
     return {
       title: '体测成绩 · ' + res.totalText + ' 分 · ' + res.grade,
       view: sharecard.buildFitView({
         res: res, sex: this.data.sex, grade: this.data.grade, time: util.timeStr()
       }),
-      posterOpt: this._sharePosterOpt()
+      posterOpt: this._sharePosterOpt(res)
     };
   },
   openShare() { shareflow.open(this, this._shareOpenOpts()); },
   closeShare() { shareflow.close(this); },
   shareImage() { shareflow.shareImage(this); },
-  onPageScroll(e) { scrollmem.onScroll(this, e); },
-  onShareAppMessage() {
-    return share.message({
-      title: '大学体测算分器 · ' + (this.data.res ? (this.data.res.totalText + ' 分 · ' + this.data.res.grade) : '国标七项实时出分'),
-      path: '/pages/ft/ft',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.fit
-    });
-  },
-  onShareTimeline() {
-    return share.timeline({
-      title: '大学体测算分器 · ' + (this.data.res ? (this.data.res.totalText + ' 分 · ' + this.data.res.grade) : '国标七项实时出分'),
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.fit
-    });
-  }
+  onPageScroll(e) { scrollmem.onScroll(this, e); }
 }));

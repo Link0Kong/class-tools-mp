@@ -119,3 +119,4 @@
    品牌绿只保留小面积（徽标/数字/按钮）。浅色不变；.theme-dark 由 utils/appearance.js 注入页面根节点。 */
 .theme-dark .dr-hero { background: var(--md-surface-container-high); color: var(--md-on-surface); }
 .theme-dark .dr-hpill { background: var(--md-surface-container-highest); }
+.share-canvas { position: fixed; left: -9999px; top: 0; width: 500px; height: 400px; pointer-events: none; }

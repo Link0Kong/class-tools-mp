@@ -425,7 +425,7 @@
   </bottom-sheet>
 
   <!-- ===== 卡片分享（2026-11-20）：5:4 卡片封面 + 完整长图，图片分享 / 微信卡片分享 ===== -->
-  <share-sheet show="{{shareSheet}}" preview="{{shareImg}}" preview-alt="{{sharePoster}}"
+  <share-sheet show="{{shareSheet}}" preview="{{shareImg}}" fallback="{{shareFallback}}" preview-alt="{{sharePoster}}"
                title-text="{{shareTitle}}" has-poster="{{shareHasPoster}}" poster-pending="{{sharePosterPending}}" card-pending="{{shareCardPending}}"
                bind:retry="retryShare" bind:save="saveShare"
                sheet-title="分享通知" bind:close="closeShare" bind:image="shareAsImage" />

@@ -148,11 +148,11 @@
   <canvas type="2d" id="card" class="exp-canvas"></canvas>
   <canvas type="2d" id="shareCanvas" class="share-canvas"></canvas>
 
-  <share-sheet show="{{shareSheet}}" preview="{{shareImg}}" preview-alt="{{sharePoster}}"
+  <share-sheet show="{{shareSheet}}" preview="{{shareImg}}" fallback="{{shareFallback}}" preview-alt="{{sharePoster}}"
                title-text="{{shareTitle}}" has-poster="{{shareHasPoster}}" poster-pending="{{sharePosterPending}}" card-pending="{{shareCardPending}}"
                image-label="发送课表图片" card-blocked="{{shareRouteState !== 'ready'}}"
                card-pending-route="{{shareRouteState === 'pending'}}"
-               card-error="{{shareRouteState === 'error' ? '暂时无法准备课表卡片入口，仍可发送完整图片' : ''}}"
+               card-error="{{shareRouteState === 'error' ? '暂时无法准备课表卡片入口，请重试' : ''}}"
                bind:retry="retryShare" bind:save="saveShare"
                bind:close="closeShare" bind:image="shareImage" />
 

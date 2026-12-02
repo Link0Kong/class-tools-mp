@@ -541,7 +541,6 @@ Page(shareflow.install({
     rawBlocks: [],
     // 卡片分享（2026-11-20）：预览图 + 图片分享 / 微信卡片分享两个选项
     shareSheet: false,
-    shareGid: '',
     shareTitle: '',
     shareImg: '',
     sharePoster: '',
@@ -1774,13 +1773,13 @@ Page(shareflow.install({
     if (!gid) return;
     const card = this._cardById(gid);
     if (!card) { util.toast('通知已更新，请刷新后重试'); return; }
-    this.setData({ shareGid: gid });
     const view = sharecard.buildNoticeView({ card });
     const posterOpt = this._noticePosterOpt(card);
     const key = JSON.stringify([gid, view, posterOpt.title, posterOpt.config, posterOpt.blocks]);
-    const entry = shareflow.prepare(this, { title: card.title, view, posterOpt, key }, true);
+    const entry = shareflow.prepare(this, { title: card.title, view, posterOpt, key, gid }, true);
     if (entry && !entry.timeline && !entry.jobs.timeline) {
-      entry.jobs.timeline = shareflow.renderCard(this, 'shareCanvas', view, true).then(path => {
+      entry.jobs.timeline = shareflow.renderCard(this, 'shareCanvas', view, true,
+        () => this._shareEntry === entry && !this._dead).then(path => {
         delete entry.jobs.timeline;
         entry.timeline = path;
       });
@@ -1788,15 +1787,17 @@ Page(shareflow.install({
   },
   closeShare() { shareflow.close(this); },
   shareAsImage() {
-    const gid = this.data.shareGid;
+    const gid = this._shareEntry && this._shareEntry.opts.gid;
     shareflow.shareImage(this, gid ? '/pages/nt/nt?gid=' + encodeURIComponent(gid) : '');
   },
   _noticePosterOpt(card) {
     const blocks = [];
     if (card.summary) blocks.push({ label: 'AI 摘要', lines: [card.summary] });
     if ((card.points || []).length) blocks.push({ label: '要点', lines: card.points });
-    const fields = (card.segs || []).map(function (sg) { return sg.type + '：' + sg.text; });
-    if (fields.length) blocks.push({ label: '关键信息', lines: fields });
+    const fields = (card.segs || []).filter(sg => sg.type && sg.text);
+    if (fields.length) blocks.unshift({ label: '关键信息', table: {
+      headers: ['事项', '内容'], ratios: [0.19, 0.81], rows: fields.map(sg => [sg.type, sg.text])
+    } });
     if ((card.quotes || []).length) {
       blocks.push({ label: '原文摘录', lines: card.quotes.map(function (q) { return q.text; }) });
     }
@@ -1816,10 +1817,6 @@ Page(shareflow.install({
       rec: util.recId('NT')
     };
   },
-  _shareImgOf(gid) {
-    return this.data.shareGid === gid ? this.data.shareImg : '';
-  },
-
   onPageScroll(e) { scrollmem.onScroll(this, e); },
   onHide() { scrollmem.save(this); this._clearFoldTimers(); },
   onUnload() { this._dead = true; scrollmem.save(this); this._clearFoldTimers(); },
@@ -1829,38 +1826,28 @@ Page(shareflow.install({
     Object.keys(t).forEach(function (k) { clearTimeout(t[k]); });
     this._foldTimers = {};
   },
-  // 卡片分享走「分享」弹层里的 open-type=share 按钮（e.from === 'button'）：
-  // 用当前弹层选中的卡片生成标题 / 深链 / 封面；右上角菜单仍按原逻辑分享本页。
   onShareAppMessage(e) {
-    const gid = (this.data.shareSheet && this.data.shareGid) ? String(this.data.shareGid) : '';
-    if (gid) {
-      const card = this._cardById(gid);
-      return share.message({
-        title: card ? ('班级通知｜' + card.title) : '班级通知',
-        path: '/pages/nt/nt',
-        query: 'gid=' + encodeURIComponent(gid),
-        imageUrl: this._shareImgOf(gid) || '/images/share/nt.png'
-      });
-    }
-    const first = (this.data.cards || [])[0];
-    return share.message({
-      title: first ? ('班级通知｜' + first.title) : '班级通知｜简报 · 附件 · 原始消息',
+    const entry = this.data.shareSheet && this._shareEntry;
+    if (entry && entry.opts.gid) return share.message({
+      title: '班级通知｜' + entry.opts.title,
       path: '/pages/nt/nt',
-      imageUrl: '/images/share/nt.png'
+      query: { gid: entry.opts.gid },
+      imageUrl: entry.data.shareImg || sharecard.FALLBACK.notice
+    });
+    if (e && e.from === 'button') return;
+    return share.message({
+      title: '班级通知｜简报 · 附件 · 原始消息',
+      path: '/pages/nt/nt',
+      imageUrl: sharecard.FALLBACK.notice
     });
   },
   onShareTimeline() {
-    const gid = this.data.shareSheet ? String(this.data.shareGid || '') : '';
-    if (gid) {
-      const card = this._cardById(gid);
-      const cover = this._shareEntry && this._shareEntry.timeline;
-      return { title: card ? '班级通知｜' + card.title : '班级通知',
-        query: 'gid=' + encodeURIComponent(gid), ...(cover ? { imageUrl: cover } : {}) };
-    }
-    const first = (this.data.cards || [])[0];
-    return share.timeline({
-      title: first ? ('班级通知｜' + first.title) : '班级通知｜简报 · 附件 · 原始消息',
-      imageUrl: '/images/share/nt.png'
+    const entry = this.data.shareSheet && this._shareEntry;
+    if (entry && entry.opts.gid) return share.timeline({
+      title: '班级通知｜' + entry.opts.title,
+      query: { gid: entry.opts.gid },
+      imageUrl: entry.timeline || share.timelineImage(sharecard.FALLBACK.notice)
     });
+    return share.timeline({ title: '班级通知｜简报 · 附件 · 原始消息', imageUrl: sharecard.FALLBACK.notice });
   }
 }));

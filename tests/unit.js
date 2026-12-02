@@ -407,7 +407,7 @@ const fakeCanvas = (() => {
     const objQ = share.message({ title: 'x', path: '/pages/index/index', query: { wk: 10, day: '' } });
     assert.strictEqual(objQ.path, '/pages/index/index?wk=10', '空 query 值应被过滤');
     const t = share.timeline({ title: '班级课表｜第 10 周', query: 'wk=10', imageUrl: '/images/share/tt.png' });
-    assert.deepStrictEqual(t, { title: '班级课表｜第 10 周', query: 'wk=10', imageUrl: '/images/share/tt.png' });
+    assert.deepStrictEqual(t, { title: '班级课表｜第 10 周', query: 'wk=10', imageUrl: '/images/share/timeline/tt.png' });
     assert.strictEqual(share.timeline({ title: 'x', query: { wk: 10 } }).query, 'wk=10');
     assert.strictEqual(share.qs('?wk=10'), '?wk=10');
     const d = share.message({});
@@ -418,7 +418,7 @@ const fakeCanvas = (() => {
     const origShow = global.wx.showShareMenu;
     const calls = [];
     try {
-      global.wx.showShareMenu = (o) => { calls.push(o); };
+      global.wx.showShareMenu = (o) => { calls.push(o); o.success(); };
       const p1 = {};
       global.getCurrentPages = () => [p1];
       share.enable(); share.enable();

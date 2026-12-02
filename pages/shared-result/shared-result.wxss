@@ -1,4 +1,4 @@
 .m3-card { margin-bottom: 20rpx; }
 .rs-row { margin-top: 12rpx; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rs-foot { color: var(--md-on-surface-variant); font-size: 22rpx; }
-
+.share-canvas { position: fixed; left: -9999px; top: 0; width: 500px; height: 400px; pointer-events: none; }
