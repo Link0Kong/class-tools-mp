@@ -169,7 +169,8 @@ Page(shareflow.install({
     if (savedView) this.setData({ view: savedView });
   },
   onShow() {
-    share.enable();
+    this._shareHidden = false;
+    share.setMenu(this, false);
     scrollmem.restore(this);
     if (this._isSnapshot) {
       if (!identity.has() && ttshare.ID.test(this._snapshotRoute)) {
@@ -195,6 +196,8 @@ Page(shareflow.install({
     this.startTick();
   },
   onHide() {
+    this._shareHidden = true;
+    share.watchExpiry(this);
     scrollmem.save(this);
     if (this._t) { clearTimeout(this._t); this._t = null; }
     this.stopTick();
@@ -1023,18 +1026,23 @@ Page(shareflow.install({
       }
       this._ttShare = current;
       shareflow.invalidate(this);
-      this.setData({ shareRouteState: current.id ? 'ready' : '' });
+      this._syncShareRoute(current);
       current.opts = {
-        key, title: model.title,
+        key, title: model.title, fallback: sharecard.FALLBACK.tt,
+        onCover: () => this._syncShareRoute(current),
         posterOpt: (g, node) => ttshare.draw(g, node, model, 'full'),
         cardDraw: (g, node) => ttshare.draw(g, node, model, 'card')
       };
     }
     if (!this._shareCanvasReady && !show) return current;
     const entry = shareflow.prepare(this, current.opts, show);
-    if (show && entry) this._prepareRoute(current);
+    if (entry) {
+      this._syncShareRoute(current);
+      if (show) this._prepareRoute(current);
+    }
     if (!current.timeline && !current.timelineJob) {
-      current.timelineJob = shareflow.renderPoster(this, 'shareCanvas', (g, node) => ttshare.draw(g, node, current.model, 'timeline'))
+      current.timelineJob = shareflow.renderPoster(this, 'shareCanvas',
+        (g, node) => ttshare.draw(g, node, current.model, 'timeline'), () => this._ttShare === current && !this._dead)
         .then(path => { current.timeline = path; current.timelineJob = null; });
     }
     return current;
@@ -1045,28 +1053,42 @@ Page(shareflow.install({
     this._prepareShare(false);
   },
 
+  _sharePath(current) {
+    return current && current.revision === identity.revision() &&
+      ttshare.ID.test(current.id || '') && current.expires > Date.now() ? '/pages/tt/tt?ts=' + current.id : '';
+  },
+
+  _syncShareRoute(current) {
+    if (!current || this._dead || this._ttShare !== current) return;
+    const ready = !!this._sharePath(current);
+    const status = ready ? 'ready' : current.routeJob ? 'pending' : (current.attempted || this._isSnapshot) ? 'error' : '';
+    if (this.data.shareRouteState !== status) this.setData({ shareRouteState: status });
+    if (this._shareHidden) return;
+    const cover = this._shareEntry;
+    share.setMenu(this, ready && !!cover && (!cover.data.shareCardPending || !!cover.data.shareImg));
+    share.watchExpiry(this, ready && current.expires, () => this._syncShareRoute(current));
+  },
+
   _prepareRoute(current) {
     if (this._dead || this._ttShare !== current) return Promise.resolve('');
-    if (current.id && current.expires > Date.now()) {
-      if (this.data.shareRouteState !== 'ready') this.setData({ shareRouteState: 'ready' });
-      return Promise.resolve(current.id);
-    }
-    if (this._isSnapshot) {
-      this.setData({ shareRouteState: 'error' });
-      return Promise.resolve('');
+    if (this._sharePath(current) || this._isSnapshot) {
+      this._syncShareRoute(current);
+      return Promise.resolve(this._sharePath(current) ? current.id : '');
     }
     if (!current.routeJob) {
-      current.routeJob = cloud.ttShareCreate(current.snapshot).then(result => {
-        const r = result.data || {};
-        return r.ok && ttshare.ID.test(r.id) ? { id: r.id, expires: Date.parse(r.expiresAt) } : null;
-      });
+      current.attempted = true;
+      current.routeJob = Promise.resolve().then(() => cloud.ttShareCreate(current.snapshot)).then(result => {
+        const data = result && result.data || {};
+        const expires = Date.parse(data.expiresAt);
+        return data.ok && ttshare.ID.test(data.id || '') && expires > Date.now() ? { id: data.id, expires } : null;
+      }).catch(() => null);
     }
-    this.setData({ shareRouteState: 'pending' });
+    this._syncShareRoute(current);
     return current.routeJob.then(route => {
       current.routeJob = null;
       if (route) Object.assign(current, route);
-      if (!this._dead && this._ttShare === current) this.setData({ shareRouteState: route ? 'ready' : 'error' });
-      return route ? route.id : '';
+      this._syncShareRoute(current);
+      return this._sharePath(current) ? current.id : '';
     });
   },
 
@@ -1078,37 +1100,22 @@ Page(shareflow.install({
   closeShare() { shareflow.close(this); },
   retryShare() { this._prepareShare(true); },
   shareImage() {
-    const current = this._prepareShare(false);
-    const path = current && current.id && current.expires > Date.now() ? '/pages/tt/tt?ts=' + current.id : '';
-    shareflow.shareImage(this, path);
+    shareflow.shareImage(this, this._sharePath(this._ttShare));
   },
-  onShareAppMessage(e) {
+  onShareAppMessage() {
     const current = this._prepareShare(false);
-    const fallback = share.message();
-    if (!current) return fallback;
-    const entry = this._shareEntry;
-    const message = id => id ? share.message({
-      title: current.model.title, path: '/pages/tt/tt', query: { ts: id },
-      imageUrl: (entry && entry.data.shareImg) || sharecard.FALLBACK.tt
-    }) : fallback;
-    if (current.id && current.expires > Date.now()) return message(current.id);
-    // The native menu supports a bounded async friend share. An unprepared route uses the general tool card.
-    if (e && e.from === 'button') return fallback;
-    return Object.assign({}, fallback, { promise: this._prepareRoute(current).then(message) });
+    const path = this._sharePath(current);
+    if (path) return share.message({
+      title: current.model.title, path,
+      imageUrl: this.data.shareImg || sharecard.FALLBACK.tt
+    });
   },
   onShareTimeline() {
     const current = this._prepareShare(false);
-    const fallback = { title: '班级工具站', query: 'ts=unavailable' };
-    if (!current) return fallback;
-    const timeline = id => id ? {
-      title: current.model.title, query: 'ts=' + id,
-      ...(current.timeline ? { imageUrl: current.timeline } : {})
-    } : fallback;
-    if (current.id && current.expires > Date.now()) return timeline(current.id);
-    if (share.sdkAtLeast(3, 12)) {
-      return Object.assign({}, fallback, { promise: this._prepareRoute(current).then(timeline) });
-    }
-    return fallback;
+    if (this._sharePath(current)) return share.timeline({
+      title: current.model.title, query: { ts: current.id },
+      imageUrl: current.timeline || share.timelineImage(sharecard.FALLBACK.tt)
+    });
   },
   openMap(e) {
     const target = e && e.currentTarget && e.currentTarget.dataset;

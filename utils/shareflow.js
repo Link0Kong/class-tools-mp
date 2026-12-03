@@ -4,17 +4,18 @@ const sharecard = require('./sharecard.js');
 const util = require('./util.js');
 const resultshare = require('./resultshare.js');
 const share = require('./share.js');
+const identity = require('./identity.js');
 
 // 图片分享：优先调起微信原生「发送给朋友 / 保存到相册」；旧基础库/低版本降级保存相册。
 function showImage(path, entrancePath) {
   path = String(path || '');
   if (!path) { util.toast('预览图还没生成，请稍候'); return; }
   if (path.indexOf('/images/') === 0) { util.toast('预览图生成失败，请稍后重试'); return; }
-  if (typeof wx.showShareImageMenu === 'function' && share.sdkAtLeast(3, 2)) {
+  if (typeof wx.showShareImageMenu === 'function' && share.sdkAtLeast(2, 14)) {
+    const options = share.sdkAtLeast(3, 2) ? { needShowEntrance: !!entrancePath } : {};
+    if (options.needShowEntrance) options.entrancePath = entrancePath;
     wx.showShareImageMenu({
-      path: path,
-      needShowEntrance: !!entrancePath,
-      ...(entrancePath ? { entrancePath } : {}),
+      path, ...options,
       fail: function (err) {
         const msg = String((err && err.errMsg) || '');
         if (/cancel/i.test(msg)) return;
@@ -77,20 +78,25 @@ function enqueue(fn) {
   return p;
 }
 
-function renderCard(page, canvasId, view, square) {
+function renderCard(page, canvasId, view, square, needed) {
   return enqueue(function () {
+    if (needed && !needed()) return null;
     return finishLater(function (done) {
       sharecard.render(page, canvasId || 'shareCanvas', view, square).then(done).catch(function () { done(null); });
     }, 3000);
   });
 }
 
-function renderPoster(page, selector, opt) {
+function renderPoster(page, selector, opt, needed) {
   return enqueue(function () {
+    if (needed && !needed()) return null;
     return finishLater(function (done, active) {
       let sel = String(selector || '#card');
       if (sel.charAt(0) !== '#' && sel.charAt(0) !== '.') sel = '#' + sel;
-      const job = typeof opt === 'function' ? canvas.exportDrawing(page, sel, opt, active) : canvas.exportCard(page, sel, opt, active);
+      const stillNeeded = () => active() && (!needed || needed());
+      const job = typeof opt === 'function'
+        ? canvas.exportDrawing(page, sel, opt, stillNeeded)
+        : canvas.exportCard(page, sel, opt, stillNeeded);
       job.then(done, () => done(null));
     }, 8000);
   });
@@ -101,6 +107,10 @@ function setResult(page, entry, field, value) {
   entry.data[field] = value || '';
   entry.data[field === 'sharePoster' ? 'sharePosterPending' : 'shareCardPending'] = false;
   page.setData(entry.data);
+  if (field === 'shareImg') {
+    if (entry.snapshot) resultshare.refresh(page, entry);
+    if (entry.opts.onCover) entry.opts.onCover();
+  }
 }
 
 function prepare(page, opts, show) {
@@ -109,12 +119,17 @@ function prepare(page, opts, show) {
   if (!entry || (opts.key ? entry.opts.key !== opts.key : entry.opts !== opts)) {
     entry = { opts, jobs: {}, data: {
       shareTitle: opts.title || '班级动态', shareImg: '', sharePoster: '',
-      sharePosterPending: false, shareCardPending: false, shareHasPoster: !!opts.posterOpt
+      sharePosterPending: false, shareCardPending: false, shareHasPoster: !!opts.posterOpt,
+      shareFallback: opts.fallback || sharecard.fallback(opts.view)
     } };
     page._shareEntry = entry;
-    if (opts.result) entry.snapshot = opts.result;
-    if (entry.snapshot) page.setData({ shareRouteState: '' });
+    if (opts.result) {
+      entry.snapshot = opts.result;
+      entry.revision = identity.revision();
+    }
+    if (entry.snapshot) resultshare.refresh(page, entry);
   }
+  const needed = () => !page._dead && page._shareEntry === entry;
   function run(field, pending, render) {
     if (entry.data[field] || entry.jobs[field]) return;
     entry.data[pending] = true;
@@ -124,17 +139,17 @@ function prepare(page, opts, show) {
       return path;
     });
   }
-  if (show && opts.posterOpt) {
-    run('sharePoster', 'sharePosterPending', () => renderPoster(page, opts.posterCanvas || 'card', opts.posterOpt));
-  }
   run('shareImg', 'shareCardPending', () => opts.cardDraw
-    ? renderPoster(page, opts.cardCanvas || 'shareCanvas', opts.cardDraw)
-    : renderCard(page, opts.cardCanvas, opts.view));
+    ? renderPoster(page, opts.cardCanvas || 'shareCanvas', opts.cardDraw, needed)
+    : renderCard(page, opts.cardCanvas, opts.view, false, needed));
+  if (show && opts.posterOpt) {
+    run('sharePoster', 'sharePosterPending', () => renderPoster(page, opts.posterCanvas || 'card', opts.posterOpt, needed));
+  }
   page.setData(Object.assign({}, entry.data, show ? { shareSheet: true } : {}));
   if (entry.snapshot) {
     if (show) resultshare.prepare(page, entry);
     if (!entry.timeline && !entry.jobs.timeline) {
-      entry.jobs.timeline = renderCard(page, opts.cardCanvas, opts.view, true).then(path => {
+      entry.jobs.timeline = renderCard(page, opts.cardCanvas, opts.view, true, needed).then(path => {
         delete entry.jobs.timeline;
         entry.timeline = path;
       });
@@ -146,7 +161,7 @@ function prepare(page, opts, show) {
 function resultOptions(opts) {
   if (!opts) return null;
   const result = resultshare.from(opts);
-  const key = JSON.stringify([sharecard.signature(opts.view), Object.assign({}, result, { foot: '', rec: '' })]);
+  const key = JSON.stringify([identity.revision(), sharecard.signature(opts.view), Object.assign({}, result, { foot: '', rec: '' })]);
   return Object.assign({}, opts, { result, key });
 }
 
@@ -161,11 +176,13 @@ function close(page) {
     return;
   }
   page.setData({ shareSheet: false });
+  if (page.refreshShareMenu) page.refreshShareMenu();
 }
 
 function invalidate(page) {
   page._shareEntry = null;
-  page.setData({ shareImg: '', sharePoster: '', shareSheet: false });
+  page.setData({ shareImg: '', sharePoster: '', shareFallback: '', shareSheet: false });
+  if (page._managedShareMenu) resultshare.refresh(page, null);
 }
 
 function retry(page) {
@@ -193,7 +210,19 @@ function install(def) {
   }, def.data || {});
   if (def.shareResult) {
     const load = def.onLoad, show = def.onShow, hide = def.onHide;
+    function currentEntry(page) {
+      const entry = page._shareEntry;
+      if (!entry || page._sharingRedirect) return null;
+      if (entry.revision !== identity.revision()) { invalidate(page); return null; }
+      if (page.data.shareSheet) return entry;
+      const opts = resultOptions(page._shareOpenOpts(true));
+      if (opts && entry.opts.key === opts.key) return entry;
+      invalidate(page);
+      return null;
+    }
     def.onLoad = function (options) {
+      this._managedShareMenu = true;
+      share.setMenu(this, false);
       if (options && options.rs !== undefined) {
         this._sharingRedirect = true;
         wx.redirectTo({ url: resultshare.PAGE + '?rs=' + encodeURIComponent(String(options.rs).slice(0, 32)) });
@@ -201,40 +230,27 @@ function install(def) {
       }
       if (load) load.apply(this, arguments);
     };
-    def.onShow = function () { if (!this._sharingRedirect && show) show.apply(this, arguments); };
-    def.onHide = function () { if (!this._sharingRedirect && hide) hide.apply(this, arguments); };
-    const message = def.onShareAppMessage, timeline = def.onShareTimeline;
-    function currentEntry(page) {
-      if (page._sharingRedirect) return null;
-      if (page.data.shareSheet && page._shareEntry) return page._shareEntry;
-      const opts = resultOptions(page._shareOpenOpts(true));
-      return opts ? prepare(page, opts, false) : null;
-    }
-    def.onShareAppMessage = function () {
-      const entry = currentEntry(this);
-      if (!entry) return message.apply(this, arguments);
-      const target = resultshare.path(entry);
-      if (target) return resultshare.message(entry);
-      return Object.assign({}, share.message(), {
-        promise: resultshare.prepare(this, entry).then(() => resultshare.message(entry))
-      });
+    def.onShow = function () {
+      this._managedShareMenu = true;
+      this._shareHidden = false;
+      if (this._sharingRedirect) return;
+      if (show) show.apply(this, arguments);
+      resultshare.refresh(this, currentEntry(this));
     };
-    def.onShareTimeline = function () {
-      const entry = currentEntry(this);
-      if (!entry) return timeline.apply(this, arguments);
-      function content() {
-        return resultshare.path(entry)
-          ? { title: entry.opts.title, query: 'rs=' + entry.route.id, ...(entry.timeline ? { imageUrl: entry.timeline } : {}) }
-          : { title: '班级工具站', query: '' };
-      }
-      if (resultshare.path(entry) || !share.sdkAtLeast(3, 12)) return content();
-      return Object.assign({}, content(), { promise: resultshare.prepare(this, entry).then(content) });
+    def.onHide = function () {
+      this._shareHidden = true;
+      share.watchExpiry(this);
+      if (!this._sharingRedirect && hide) hide.apply(this, arguments);
     };
+    def.onShareAppMessage = function () { return resultshare.message(currentEntry(this)); };
+    def.onShareTimeline = function () { return resultshare.timeline(currentEntry(this)); };
+    def.refreshShareMenu = function () { resultshare.refresh(this, currentEntry(this)); };
   }
   const unload = def.onUnload;
   def.onUnload = function () {
     if (!this._sharingRedirect && unload) unload.apply(this, arguments);
     this._dead = true;
+    share.watchExpiry(this);
     this._shareEntry = null;
   };
   if (!def.retryShare) def.retryShare = function () { retry(this); };

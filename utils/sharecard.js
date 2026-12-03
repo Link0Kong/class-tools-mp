@@ -4,8 +4,7 @@
 // 背景（2026-11-19 用户需求）：分享卡片应显示具体内容，不能总是品牌图/泛标题。
 // 约束：
 //   * 不用未公开 API；只用 canvas 2d + wx.canvasToTempFilePath；
-//   * 页面 onShareAppMessage 必须同步返回，所以这里只做「提前生成、失败回退静态图」：
-//     页面在结果渲染后异步调 render()，成功后把临时文件路径交给分享；未生成/失败时用 images/share/*.png。
+//   * 页面提前准备摘要图，原生回调使用已生成的图片或对应功能的包内封面。
 //   * 绘制的文字全部来自页面已渲染的数据（抽签结果序号 / 通知标题与摘要），
 //     不读学号、宿舍号等隐私字段。
 //   * 画布固定 500×400（5:4），导出 1000×800；用基础 fillRect / fillText / arcTo，兼容真机与单测假 canvas。
@@ -30,13 +29,14 @@ const FONT = 'sans-serif';
 const FALLBACK = {
   draw: '/images/share/draw.png',
   notice: '/images/share/nt.png',
-  group: '/images/share/draw.png',
+  group: '/images/share/group.png',
   hw: '/images/share/hw.png',
-  task: '/images/share/hw.png',
+  task: '/images/share/task.png',
   fit: '/images/share/ft.png',
   tt: '/images/share/tt.png',
   roster: '/images/share/bz.png',
-  fttable: '/images/share/ft.png'
+  fttable: '/images/share/fttable.png',
+  roll: '/images/share/roll.png'
 };
 
 function txt(v) { return v == null ? '' : String(v); }
@@ -58,12 +58,17 @@ function wrapLines(g, text, maxWidth, maxLines, font) {
   if (!s) return [];
   const lines = [];
   let cur = '';
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charAt(i);
+  for (const ch of s) {
     const next = cur + ch;
     if (cur && widthOf(g, next, font) > maxWidth) {
-      lines.push(cur);
-      cur = ch;
+      const letters = Array.from(cur);
+      if (letters.length > 1 && /^[，。！？；：、）】》]$/.test(ch)) {
+        cur = letters.pop() + ch;
+        lines.push(letters.join(''));
+      } else {
+        lines.push(cur);
+        cur = ch;
+      }
       if (lines.length >= maxLines) break;
     } else {
       cur = next;
@@ -86,10 +91,11 @@ function wrapLines(g, text, maxWidth, maxLines, font) {
 
 // 单行截断（chips 名称等）
 function clipText(g, text, maxWidth, font) {
-  let s = txt(text);
+  const s = txt(text);
   if (widthOf(g, s, font) <= maxWidth) return s;
-  while (s.length > 1 && widthOf(g, s + '…', font) > maxWidth) s = s.slice(0, -1);
-  return s + '…';
+  const letters = Array.from(s);
+  while (letters.length && widthOf(g, letters.join('') + '…', font) > maxWidth) letters.pop();
+  return letters.join('') + '…';
 }
 
 function roundRect(g, x, y, w, h, r) {
@@ -113,9 +119,9 @@ function roundRect(g, x, y, w, h, r) {
   g.fill();
 }
 
-function base(g) {
+function base(g, height = H) {
   g.fillStyle = COLOR.bg;
-  g.fillRect(0, 0, W, H);
+  g.fillRect(0, 0, W, height);
   g.fillStyle = COLOR.teal;
   g.fillRect(0, 0, W, 8);
 }
@@ -145,16 +151,16 @@ function brand(g, right) {
   }
 }
 
-function footer(g, left, right) {
+function footer(g, left, right, height = H) {
   g.fillStyle = COLOR.line;
-  g.fillRect(28, 350, W - 56, 1);
+  g.fillRect(28, height - 38, W - 56, 1);
   g.font = '11px ' + FONT;
   g.fillStyle = COLOR.ink3;
-  g.fillText(clipText(g, left, 260, '11px ' + FONT), 28, 374);
+  g.fillText(clipText(g, left, 260, '11px ' + FONT), 28, height - 16);
   if (right) {
     g.fillStyle = COLOR.ink3;
     const rw = widthOf(g, right, '11px ' + FONT);
-    g.fillText(right, W - 28 - rw, 374);
+    g.fillText(right, W - 28 - rw, height - 16);
   }
 }
 
@@ -235,13 +241,16 @@ function infoView(o) {
   o = o || {};
   return {
     kind: 'info',
+    layout: o.layout || '',
+    bars: (o.bars || []).slice(0, 8),
+    segments: o.segments || null,
     title: txt(o.title || '班级工具'),
     badge: txt(o.badge || ''),
     subtitle: txt(o.subtitle || ''),
     stats: (Array.isArray(o.stats) ? o.stats : []).filter(function (s) { return s && s.v != null && String(s.v) !== ''; })
       .slice(0, 3).map(function (s) { return { k: txt(s.k), v: txt(s.v) }; }),
     lines: (Array.isArray(o.lines) ? o.lines : []).filter(function (x) { return x && (x.label || x.text); })
-      .slice(0, 6).map(function (x) { return { label: txt(x.label), text: txt(x.text) }; }),
+      .slice(0, 6).map(function (x) { return { label: txt(x.label), text: txt(x.text), value: txt(x.value) }; }),
     note: txt(o.note || ''),
     footer: txt(o.footer || ''),
     time: txt(o.time)
@@ -255,18 +264,12 @@ function buildGroupView(opt) {
     return (g && Array.isArray(g.members) ? g.members : []);
   });
   const total = groups.reduce(function (n, m) { return n + m.length; }, 0);
-  const lines = groups.slice(0, 6).map(function (members, i) {
-    return {
-      label: '第 ' + (i + 1) + ' 组（' + members.length + '）',
-      text: members.map(function (m) { return (m && m.n != null ? String(m.n) + ' ' : '') + txt(m && m.nm); }).join('、')
-    };
-  });
   return infoView({
-    title: '分组结果', badge: '分组',
+    layout: 'group', title: '分组结果', badge: '分组',
     subtitle: [cfg.mode, groups.length + ' 组', total + ' 人'].filter(Boolean).join(' · '),
     stats: [{ k: '组数', v: groups.length }, { k: '人数', v: total || cfg.total || '' }, { k: '方式', v: cfg.mode || '' }],
-    lines: lines,
-    note: groups.length > 6 ? ('另有 ' + (groups.length - 6) + ' 组未在卡片展示') : '',
+    bars: groups.map((members, i) => ({ label: (i + 1) + ' 组', value: members.length })),
+    note: '打开查看全部分组与成员',
     footer: cfg.source ? ('成员来源 ' + cfg.source) : '班级工具 · 分组结果',
     time: o.time
   });
@@ -278,9 +281,8 @@ function buildHwView(opt) {
   const done = Array.isArray(o.done) ? o.done : [];
   const lines = [];
   open.slice(0, 6).forEach(function (h) {
-    const subj = h && h.subject ? ('[' + h.subject + '] ') : '';
-    const due = h && h.dueInfo && h.dueInfo.txt ? (' · ' + h.dueInfo.txt) : '';
-    lines.push({ label: txt(h && h.subject) || '作业', text: subj + txt(h && h.content) + due });
+    const due = h && h.dueInfo && h.dueInfo.txt;
+    lines.push({ label: txt(h && h.subject) || '待完成', text: txt(h && h.content), value: due });
   });
   if (!lines.length) {
     done.slice(0, 6).forEach(function (h) {
@@ -288,7 +290,8 @@ function buildHwView(opt) {
     });
   }
   return infoView({
-    title: '班级作业板', badge: '作业',
+    layout: 'hw', title: '班级作业板', badge: '作业',
+    segments: [open.length, done.length],
     subtitle: o.nick ? ('@' + o.nick) : '未完成 ' + open.length + ' 条 · 已完成 ' + done.length + ' 条',
     stats: [{ k: '未完成', v: open.length }, { k: '已完成', v: done.length }],
     lines: lines,
@@ -304,19 +307,20 @@ function buildTaskView(opt) {
   const done = Array.isArray(o.done) ? o.done : [];
   const lines = [];
   open.slice(0, 6).forEach(function (t) {
-    const due = t && t.dueText ? (' · ' + t.dueText) : '';
-    lines.push({ label: t && t.starred ? '重要' : '任务', text: txt(t && t.title) + due });
+    lines.push({ label: t && t.starred ? '重要' : '任务', text: txt(t && t.title), value: t && t.dueText });
   });
   if (!lines.length) {
     done.slice(0, 6).forEach(function (t) {
       lines.push({ label: '已完成', text: '✓ ' + txt(t && t.title) });
     });
   }
+  const progress = o.focus ? o.focus.progress : [open.length, done.length];
   return infoView({
+    layout: 'task', segments: progress,
     title: o.focus ? txt(o.focus.title) : '我的任务',
     badge: o.focus ? '任务' : '任务清单',
     subtitle: o.focus ? (txt(o.focus.subtitle) || '来自班级工具 · 任务') : ('未完成 ' + open.length + ' 条 · 已完成 ' + done.length + ' 条'),
-    stats: [{ k: '未完成', v: open.length }, { k: '已完成', v: done.length }],
+    stats: progress ? [{ k: '未完成', v: progress[0] }, { k: '已完成', v: progress[1] }] : [],
     lines: o.focus ? (Array.isArray(o.focus.lines) ? o.focus.lines.slice(0, 6) : []) : lines,
     note: o.focus ? (txt(o.focus.note)) : (open.length + done.length > lines.length ? '其余任务可打开查看' : ''),
     footer: o.nick ? ('署名 ' + o.nick) : '班级工具 · 任务',
@@ -332,11 +336,12 @@ function buildFitView(opt) {
     const score = r && r.s != null ? (r.s + ' 分') : '缺项';
     return {
       label: txt(r && r.n),
-      text: txt(r && r.v) + ' → ' + score + (r && r.p ? ('（+' + r.p + '）') : '')
+      text: txt(r && r.v),
+      value: score + (r && r.p ? (' +' + r.p) : '')
     };
   });
   return infoView({
-    title: '体测成绩', badge: '体测',
+    layout: 'fit', title: '体测成绩', badge: '体测',
     subtitle: (o.sex === 'f' ? '女' : '男') + ' · ' + (o.grade === '34' ? '大三大四' : '大一大二'),
     stats: [{ k: '总评', v: res.totalText || '' }, { k: '等级', v: res.grade || '' }, { k: '加分', v: res.plus != null ? res.plus : '' }],
     lines: lines,
@@ -360,7 +365,7 @@ function buildTtView(opt) {
     };
   });
   return infoView({
-    title: o.wk ? ('第 ' + o.wk + ' 周课表') : '课程表', badge: '课表',
+    layout: 'tt', title: o.wk ? ('第 ' + o.wk + ' 周课表') : '课程表', badge: '课表',
     subtitle: o.weekRange || '',
     stats: [{ k: '周次', v: o.wk ? ('第 ' + o.wk + ' 周') : '全部' }, { k: '课程', v: courses.length }],
     lines: lines,
@@ -376,22 +381,21 @@ function buildRosterView(opt) {
   const tab = LABEL[o.tab] ? o.tab : 'committee';
   const list = Array.isArray(o.list) ? o.list : [];
   const counts = o.counts || {};
-  const lines = list.slice(0, 6).map(function (m) {
-    return {
-      label: m && m.seat ? ('座 ' + m.seat) : '成员',
-      text: txt(m && m.name) + (m && m.role ? (' · ' + m.role) : '')
-    };
+  const roles = new Map();
+  list.forEach(member => {
+    const role = txt(member && member.role).trim() || '成员';
+    roles.set(role, (roles.get(role) || 0) + 1);
   });
   return infoView({
-    title: '班级名单 · ' + LABEL[tab], badge: '名单',
-    subtitle: '仅姓名与座号 · 不含学号',
+    layout: 'roster', title: '班级名单 · ' + LABEL[tab], badge: '名单',
+    subtitle: list.length + ' 人 · ' + LABEL[tab],
     stats: [
       { k: '班委', v: counts.committee != null ? counts.committee : '' },
       { k: '团员', v: counts.leagueText != null ? counts.leagueText : (counts.league != null ? counts.league : '') },
       { k: '全班', v: counts.all != null ? counts.all : '' }
     ],
-    lines: lines,
-    note: list.length > 6 ? ('另有 ' + (list.length - 6) + ' 人未在卡片展示') : '',
+    bars: Array.from(roles, ([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
+    note: '打开查看完整名单',
     footer: '班级工具 · 名单',
     time: o.time
   });
@@ -409,13 +413,51 @@ function buildFttableView(opt) {
     };
   });
   return infoView({
-    title: '国标体测评分表', badge: '国标',
+    layout: 'fttable', title: '国标体测评分表', badge: '国标',
     subtitle: '《国家学生体质健康标准（2014 年修订）》大学组',
     stats: [{ k: '性别', v: o.sex === 'f' ? '女' : '男' }, { k: '年级', v: o.grade === '34' ? '大三/大四' : '大一/大二' }, { k: '项目', v: rows.length }],
     lines: lines,
     footer: '班级工具 · 体测国标',
     time: o.time
   });
+}
+
+function buildResultView(result) {
+  const data = result || {};
+  const title = txt(data.title);
+  const config = Array.isArray(data.config) ? data.config : [];
+  const blocks = Array.isArray(data.blocks) ? data.blocks : [];
+  const layouts = [
+    [/点名/, 'roll', '点名'], [/分组/, 'group', '分组'], [/国标/, 'fttable', '国标'],
+    [/体测/, 'fit', '体测'], [/作业/, 'hw', '作业'], [/名单/, 'roster', '名单'], [/任务/, 'task', '任务']
+  ];
+  const [, layout, badge] = layouts.find(item => item[0].test(title)) ||
+    (Array.isArray(data.taskSteps) ? [null, 'task', '任务'] : [null, '', '分享']);
+  if (/抽签/.test(title)) {
+    const rows = blocks.flatMap(b => b.lines || []).flatMap(line => {
+      const number = /^(\d+)(?:\s|$)/.exec(txt(line));
+      return number ? [{ n: number[1] }] : [];
+    });
+    if (rows.length) return buildDrawView({ rows, proofId: data.proof, proofReady: !!data.proof });
+  }
+  const safeKeys = new Set(['组数', '人数', '分组方式', '未完成', '已完成', '总评', '等级', '加分',
+    '班委', '团员', '全班', '已到', '请假', '未点', '性别', '年级', '项目']);
+  const stats = config.flatMap(pair => Array.isArray(pair) && safeKeys.has(pair[0]) ? [{ k: pair[0], v: pair[1] }] : []);
+  const bars = layout === 'group' ? blocks.flatMap(b => {
+    const group = /第\s*(\d+)\s*组\s*·\s*(\d+)\s*人/.exec(txt(b.label));
+    return group ? [{ label: group[1] + ' 组', value: Number(group[2]) }] : [];
+  }) : [];
+  const segments = ['roll', 'task', 'hw'].includes(layout) && stats.length
+    ? stats.slice(0, 3).map(stat => Math.max(0, num(stat.v))) : null;
+  const lines = Array.isArray(data.taskSteps)
+    ? data.taskSteps.map((step, i) => ({ label: '步骤 ' + (i + 1), text: step }))
+    : ['task', 'hw', 'fttable', 'fit'].includes(layout) ? blocks.flatMap(block =>
+      (block.lines || []).slice(0, 2).map(line => ({ label: block.label, text: line }))) : [];
+  return infoView({ layout, title, badge, stats, bars, segments, lines });
+}
+
+function fallback(view) {
+  return FALLBACK[view && (view.layout || view.kind)] || '/images/share/default.png';
 }
 
 // 去掉时间后的签名：同一结果不重复画
@@ -543,9 +585,11 @@ function drawNotice(g, v, height = H) {
     g.fill();
     y += 8;
     facts.forEach(fact => {
-      g.font = '700 21px ' + FONT;
+      g.fillStyle = '#D7E8DE';
+      roundRect(g, margin + 9, y + 4, 64, 30, 8);
+      g.font = '700 19px ' + FONT;
       g.fillStyle = accent;
-      g.fillText(fact.k, margin + 14, y + 26);
+      g.fillText(fact.k, margin + 17, y + 26);
       g.font = factFont;
       g.fillStyle = '#20352D';
       fact.lines.forEach((line, i) => g.fillText(line, valueX, y + 26 + i * 29));
@@ -574,72 +618,118 @@ function drawNotice(g, v, height = H) {
   g.fillText(link, W - margin - linkWidth, height - 34);
 }
 
-// 通用信息卡：用于分组 / 作业 / 体测 / 课表 / 名单 / 国标表。
-// 结构：标题 + 副标题 + 最多 3 个统计块 + 最多 6 行「标签 + 文本」+ 备注 + 页脚。
-function drawInfo(g, v) {
-  base(g);
+// 微信聊天的缩略图优先放大标题和数字，状态用条形或分区表达。
+function drawInfo(g, v, height = H) {
+  const margin = 28;
+  const width = W - margin * 2;
+  const lastRow = height - 65;
+  const colors = ['hw', 'task'].includes(v.layout)
+    ? ['#6A829B', '#38796B', '#AD743D'] : ['#38796B', '#AD743D', '#6A829B'];
+  base(g, height);
   brand(g, v.badge || '分享');
-  let y = 74;
-  g.fillStyle = COLOR.ink;
-  g.font = '700 28px ' + FONT;
-  const titleLines = wrapLines(g, v.title || '班级工具', W - 56, 2, '700 28px ' + FONT);
-  titleLines.forEach(function (line) {
-    g.fillText(line, 28, y);
-    y += 34;
-  });
-  if (!titleLines.length) y = 78;
 
+  let y = 80;
+  g.fillStyle = COLOR.ink;
+  const titleFont = '700 34px ' + FONT;
+  wrapLines(g, v.title, width, 2, titleFont).forEach(line => {
+    g.fillText(line, margin, y);
+    y += 39;
+  });
+  y -= 19;
   if (v.subtitle) {
-    g.font = '13px ' + FONT;
+    g.font = '600 17px ' + FONT;
     g.fillStyle = COLOR.ink2;
-    g.fillText(clipText(g, v.subtitle, W - 56, '13px ' + FONT), 28, y + 2);
-    y += 21;
+    g.fillText(clipText(g, v.subtitle, width, g.font), margin, y);
+    y += 15;
   }
 
-  const stats = (v.stats || []).slice(0, 3);
+  const stats = v.stats || [];
   if (stats.length) {
     const gap = 8;
-    const cw = (W - 56 - gap * (stats.length - 1)) / stats.length;
-    const ch = 46;
-    stats.forEach(function (s, i) {
-      const x = 28 + i * (cw + gap);
+    const tile = (width - gap * (stats.length - 1)) / stats.length;
+    stats.forEach((stat, i) => {
+      const x = margin + i * (tile + gap);
       g.fillStyle = COLOR.tealSoft;
-      roundRect(g, x, y, cw, ch, 10);
-      g.font = '700 20px ' + FONT;
-      g.fillStyle = COLOR.teal;
-      g.fillText(clipText(g, s.v, cw - 16, '700 20px ' + FONT), x + 8, y + 24);
-      g.font = '10px ' + FONT;
+      roundRect(g, x, y, tile, 53, 12);
+      g.font = '700 24px ' + FONT;
+      g.fillStyle = v.segments ? colors[i] : COLOR.ink;
+      g.fillText(clipText(g, stat.v, tile - 20, g.font), x + 10, y + 26);
+      g.font = '600 14px ' + FONT;
       g.fillStyle = COLOR.ink2;
-      g.fillText(clipText(g, s.k, cw - 16, '10px ' + FONT), x + 8, y + 38);
+      g.fillText(clipText(g, stat.k, tile - 20, g.font), x + 10, y + 45);
     });
-    y += ch + 10;
+    y += 64;
   }
 
-  const maxRows = Math.max(0, Math.min(6, Math.floor((336 - y) / 26)));
-  (v.lines || []).slice(0, maxRows).forEach(function (line) {
-    if (line.label) {
-      g.font = '600 10px ' + FONT;
-      g.fillStyle = COLOR.teal;
-      g.fillText(clipText(g, line.label, 84, '600 10px ' + FONT), 28, y + 15);
+  if (v.segments) {
+    const total = v.segments.reduce((sum, value) => sum + value, 0);
+    if (total > 0) {
+      let x = margin;
+      g.fillStyle = COLOR.line;
+      roundRect(g, margin, y, width, 12, 6);
+      v.segments.forEach((value, i) => {
+        const length = width * value / total;
+        if (length > 0) {
+          g.fillStyle = colors[i];
+          roundRect(g, x, y, length, 12, 6);
+        }
+        x += length;
+      });
+      y += 23;
     }
-    const tx = line.label ? 118 : 28;
-    g.font = '13px ' + FONT;
+  }
+
+  if (v.bars && v.bars.length) {
+    const max = Math.max(1, ...v.bars.map(bar => bar.value));
+    const maxBars = Math.min(v.bars.length, Math.max(0, Math.floor((lastRow - y - 2) / 22)));
+    v.bars.slice(0, maxBars).forEach(bar => {
+      g.font = '600 15px ' + FONT;
+      g.fillStyle = COLOR.ink2;
+      g.fillText(clipText(g, bar.label, 84, g.font), margin, y + 15);
+      g.fillStyle = COLOR.line;
+      roundRect(g, margin + 91, y + 4, width - 148, 10, 5);
+      const length = (width - 148) * bar.value / max;
+      g.fillStyle = colors[0];
+      if (length > 0) roundRect(g, margin + 91, y + 4, length, 10, 5);
+      g.fillText(String(bar.value), W - margin - 43, y + 15);
+      y += 22;
+    });
+  }
+
+  const maxRows = Math.min(6, Math.max(0, Math.floor((lastRow - y) / 40)));
+  (v.lines || []).slice(0, maxRows).forEach(line => {
+    g.fillStyle = COLOR.card;
+    roundRect(g, margin, y, width, 34, 8);
+    let tx = margin + 9;
+    let end = W - margin - 8;
+    if (line.label) {
+      g.font = '700 14px ' + FONT;
+      const label = clipText(g, line.label, 95, g.font);
+      const chip = widthOf(g, label, g.font) + 14;
+      g.fillStyle = COLOR.tealSoft;
+      roundRect(g, tx, y + 6, chip, 22, 7);
+      g.fillStyle = colors[0];
+      g.fillText(label, tx + 7, y + 22);
+      tx += chip + 9;
+    }
+    if (line.value) {
+      g.font = '700 16px ' + FONT;
+      const value = clipText(g, line.value, 164, g.font);
+      end -= widthOf(g, value, g.font);
+      g.fillStyle = colors[0];
+      g.fillText(value, end, y + 23);
+      end -= 8;
+    }
+    g.font = '16px ' + FONT;
     g.fillStyle = COLOR.ink;
-    g.fillText(clipText(g, line.text, W - 28 - tx, '13px ' + FONT), tx, y + 15);
-    y += 26;
+    g.fillText(clipText(g, line.text, end - tx, g.font), tx, y + 23);
+    y += 40;
   });
 
-  const note = v.note || '打开小程序查看完整内容';
-  if (y < 330) {
-    g.font = '10.5px ' + FONT;
-    g.fillStyle = COLOR.ink3;
-    g.fillText(clipText(g, note, W - 56, '10.5px ' + FONT), 28, 336);
-  } else {
-    g.font = '10.5px ' + FONT;
-    g.fillStyle = COLOR.ink3;
-    g.fillText(clipText(g, note, W - 56, '10.5px ' + FONT), 28, Math.min(338, y + 12));
-  }
-  footer(g, v.footer || '班级工具', v.time);
+  g.font = '14px ' + FONT;
+  g.fillStyle = COLOR.ink2;
+  g.fillText(clipText(g, v.note || '打开查看完整内容', width, g.font), margin, height - 47);
+  footer(g, v.footer || '班级工具', v.time, height);
 }
 
 /** 绘制到 canvas（导出由 render 负责）；单测可直接调 draw 验证文字 */
@@ -647,7 +737,7 @@ function draw(g, view, height) {
   if (!g || !view) return false;
   if (view.kind === 'draw') drawDraw(g, view);
   else if (view.kind === 'notice') drawNotice(g, view, height);
-  else if (view.kind === 'info') drawInfo(g, view);
+  else if (view.kind === 'info') drawInfo(g, view, height);
   else return false;
   return true;
 }
@@ -696,7 +786,7 @@ function render(page, canvasId, view, square) {
           if (g.setTransform) g.setTransform(1, 0, 0, 1, 0, 0);
           if (g.scale) g.scale(dpr, dpr);
           g.clearRect && g.clearRect(0, 0, W, H);
-          if (square && view.kind !== 'notice') {
+          if (square && view.kind === 'draw') {
             g.fillStyle = '#F6F3ED';
             g.fillRect(0, 0, W, W);
             g.translate(0, (W - H) / 2);
@@ -737,6 +827,8 @@ module.exports = {
   buildRosterView: buildRosterView,
   buildFttableView: buildFttableView,
   infoView: infoView,
+  buildResultView,
+  fallback,
   signature: signature,
   draw: draw,
   render: render

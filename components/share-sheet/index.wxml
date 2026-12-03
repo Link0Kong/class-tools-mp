@@ -5,8 +5,8 @@
       <view class="ss-tab {{previewMode === 'card' ? 'ss-tab--on' : ''}}" data-m="card" bindtap="pickMode">小程序卡片封面</view>
     </view>
     <view class="ss-prevwrap">
-      <image wx:if="{{previewMode === 'image' && hasPoster ? previewAlt : preview}}" class="ss-prev"
-             src="{{previewMode === 'image' && hasPoster ? previewAlt : preview}}" mode="aspectFit" bindtap="zoom" />
+      <image wx:if="{{previewMode === 'image' && hasPoster ? previewAlt : cardPreview}}" class="ss-prev"
+             src="{{previewMode === 'image' && hasPoster ? previewAlt : cardPreview}}" mode="aspectFit" bindtap="zoom" />
       <view wx:else class="ss-prev ss-prev--ph">
         <text class="ss-ph">{{(previewMode === 'image' && hasPoster ? posterPending : cardPending) ? '图片生成中…' : '图片生成失败'}}</text>
         <button wx:if="{{!(previewMode === 'image' && hasPoster ? posterPending : cardPending)}}" size="mini" bindtap="onRetry">重试</button>
@@ -16,10 +16,10 @@
       <button class="ss-opt ss-opt--btn {{previewMode === 'image' ? 'ss-opt--primary' : ''}}" bindtap="onImage"
               disabled="{{!(hasPoster ? previewAlt : preview)}}">{{imageLabel}}</button>
       <button class="ss-opt ss-opt--btn {{previewMode === 'card' ? 'ss-opt--primary' : ''}}" open-type="share"
-              disabled="{{!preview || cardBlocked}}">{{cardLabel}}</button>
+              disabled="{{cardBlocked || (cardPending && !preview)}}">{{cardLabel}}</button>
       <button class="ss-opt ss-opt--btn" bindtap="onSave" disabled="{{!(hasPoster ? previewAlt : preview)}}">保存图片</button>
     </view>
     <view wx:if="{{cardPendingRoute}}" class="ss-tip">正在准备卡片入口…</view>
-    <view wx:if="{{cardError}}" class="ss-hint">{{cardError}} <text bindtap="onRetry">重试</text></view>
+    <view wx:if="{{cardError}}" class="ss-hint"><text>{{cardError}}</text><button size="mini" bindtap="onRetry">重试</button></view>
   </view>
 </bottom-sheet>

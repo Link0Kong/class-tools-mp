@@ -248,6 +248,7 @@ Page(shareflow.install({
           { id: 'done', label: '已完成 ' + done.length }
         ]
       }, () => { this._scrollToFocus(this._hoId); });
+      this.refreshShareMenu();
     } catch (e) {
       this.setData({ state: 'error', errorText: '读取作业失败：' + ((e && e.message) || e) });
     }
@@ -627,15 +628,15 @@ Page(shareflow.install({
     if (this.data.open.length) {
       blocks.push({
         label: '未完成（' + this.data.open.length + '）',
-        lines: this.data.open.map(function (h) {
-          return (h.subject ? '【' + h.subject + '】' : '') + h.content + '  —— ' + h.dueInfo.txt;
-        })
+        table: { headers: ['科目', '作业', '截止'], ratios: [0.18, 0.54, 0.28],
+          rows: this.data.open.map(h => [h.subject, h.content, h.dueInfo.txt]) }
       });
     }
     if (this.data.done.length) {
       blocks.push({
         label: '已完成（' + this.data.done.length + '）',
-        lines: this.data.done.map(function (h) { return '✓ ' + (h.subject ? '【' + h.subject + '】' : '') + h.content + '  —— ' + h.dueInfo.txt; })
+        table: { headers: ['科目', '作业', '截止'], ratios: [0.18, 0.54, 0.28],
+          rows: this.data.done.map(h => [h.subject, h.content, h.dueInfo.txt]) }
       });
     }
     return {
@@ -646,6 +647,7 @@ Page(shareflow.install({
         ['已完成', String(this.data.done.length)],
         ['署名', this.data.nick || identity.name()]
       ],
+      segments: [{ label: '未完成', value: this.data.open.length }, { label: '已完成', value: this.data.done.length }],
       blocks: blocks,
       foot: '生成时间 ' + util.timeStr(),
       rec: util.recId('HW')
@@ -668,18 +670,5 @@ Page(shareflow.install({
   },
   openShare() { shareflow.open(this, this._shareOpenOpts()); },
   closeShare() { shareflow.close(this); },
-  shareImage() { shareflow.shareImage(this); },
-  onShareAppMessage() {
-    return share.message({
-      title: '班级作业板 · 未完成 ' + this.data.open.length + ' 条 · 已完成 ' + this.data.done.length + ' 条',
-      path: '/pages/hw/hw',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.hw
-    });
-  },
-  onShareTimeline() {
-    return share.timeline({
-      title: '班级作业板 · 未完成 ' + this.data.open.length + ' 条 · 已完成 ' + this.data.done.length + ' 条',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.hw
-    });
-  }
+  shareImage() { shareflow.shareImage(this); }
 }));

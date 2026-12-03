@@ -361,6 +361,7 @@ Page(shareflow.install({
       groups: groups, cfg: st.cfg || null, state: groups.length ? 'data' : 'empty',
       groupN: groups.length, total: total, summary: summary
     });
+    this.refreshShareMenu();
   },
 
   copyText() {
@@ -420,18 +421,5 @@ Page(shareflow.install({
     const cfg = this.data.cfg || {};
     if (!n) return '班级分组｜全班 / 最近抽签 / 自选名单一键分组';
     return '分组结果 · ' + n + ' 组' + (cfg.total ? (' / ' + cfg.total + ' 人') : '');
-  },
-  onShareAppMessage() {
-    return share.message({
-      title: this._shareTitle(),
-      path: '/pages/group/group',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.group
-    });
-  },
-  onShareTimeline() {
-    return share.timeline({
-      title: this._shareTitle(),
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.group
-    });
   }
 }));

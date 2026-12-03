@@ -23,7 +23,9 @@ function from(opts) {
           lines: members.map(m => [m.n, m.nm].filter(v => v !== '' && v != null).join(' ')) });
       });
     } else {
-      const entries = block.chips ? block.chips.map(m => [m.n, m.nm].filter(v => v !== '' && v != null).join(' ')) : block.lines || [];
+      const entries = block.chips
+        ? block.chips.map(m => [m.n, m.nm].filter(v => v !== '' && v != null).join(' '))
+        : block.table ? block.table.rows.map(row => row.filter(value => value !== '' && value != null).join(' · ')) : block.lines || [];
       const lines = entries.map(line => Array.isArray(line) ? line.map(run => run.t || '').join('') : String(line));
       blocks.push({ label: block.label || '', lines });
     }
@@ -34,34 +36,57 @@ function from(opts) {
   return result;
 }
 
+function refresh(page, entry) {
+  if (page._dead || (page._shareEntry || null) !== entry) return;
+  const route = entry && entry.route;
+  const ready = !!path(entry);
+  const status = ready ? 'ready' : route && route.job ? 'pending' : route && route.attempted ? 'error' : '';
+  if (page.data.shareRouteState !== status) page.setData({ shareRouteState: status });
+  if (!page._managedShareMenu || page._shareHidden) return;
+  share.setMenu(page, ready && (!entry.data.shareCardPending || !!entry.data.shareImg));
+  share.watchExpiry(page, ready && route.expires, () => refresh(page, entry));
+}
+
 function prepare(page, entry) {
   const route = entry.route || (entry.route = {});
-  if (route.id && route.expires > Date.now()) return Promise.resolve(route.id);
+  if (path(entry)) { refresh(page, entry); return Promise.resolve(route.id); }
   if (route.job) return route.job;
   route.id = '';
-  page.setData({ shareRouteState: 'pending' });
-  route.job = cloud.resultShareCreate(entry.snapshot).then(result => {
-    const r = result.data || {};
-    route.job = null;
-    if (r.ok && ID.test(r.id)) {
-      route.id = r.id;
-      route.expires = Date.parse(r.expiresAt);
+  route.attempted = true;
+  route.job = Promise.resolve().then(() => cloud.resultShareCreate(entry.snapshot)).then(result => {
+    const data = result && result.data || {};
+    const expires = Date.parse(data.expiresAt);
+    if (data.ok && ID.test(data.id) && expires > Date.now()) {
+      route.id = data.id;
+      route.expires = expires;
     }
-    if (!page._dead && page._shareEntry === entry) page.setData({ shareRouteState: route.id ? 'ready' : 'error' });
+  }).catch(() => {}).then(() => {
+    route.job = null;
+    refresh(page, entry);
     return route.id;
   });
+  refresh(page, entry);
   return route.job;
 }
 
 function path(entry) {
-  return entry && entry.route && entry.route.id && entry.route.expires > Date.now()
-    ? PAGE + '?rs=' + entry.route.id : '';
+  const route = entry && entry.route;
+  return route && ID.test(route.id || '') && route.expires > Date.now()
+    ? PAGE + '?rs=' + route.id : '';
 }
 
 function message(entry) {
   const target = path(entry);
-  return target ? share.message({ title: entry.opts.title, path: target, imageUrl: entry.data.shareImg }) : share.message();
+  if (target) return share.message({
+    title: entry.opts.title, path: target, imageUrl: entry.data.shareImg || entry.data.shareFallback
+  });
 }
 
-module.exports = { ID, PAGE, from, prepare, path, message };
+function timeline(entry) {
+  if (path(entry)) return share.timeline({
+    title: entry.opts.title, query: { rs: entry.route.id },
+    imageUrl: entry.timeline || share.timelineImage(entry.data.shareFallback)
+  });
+}
 
+module.exports = { ID, PAGE, from, prepare, refresh, path, message, timeline };

@@ -152,7 +152,7 @@ async function run(outerTest) {
     assert.deepStrictEqual(occurrence.fields, [{ k: '时间', v: '本次 12月1日（周二）20:00' }]);
   });
 
-  await T('分享卡 B6：通用信息卡（分组/作业/课表/名单）含统计与逐行信息', async function () {
+  await T('分享卡 B6：分组与名单显示分布，作业显示进度和截止，课表保留课程信息', async function () {
     const group = sharecard.buildGroupView({
       groups: [{ members: [{ n: 1, nm: '甲' }, { n: 2, nm: '乙' }] }, { members: [{ n: 3, nm: '丙' }] }],
       cfg: { mode: '随机', source: '班级名单', total: '3', groups: '2' },
@@ -160,7 +160,8 @@ async function run(outerTest) {
     });
     assert.strictEqual(group.kind, 'info');
     assert.strictEqual(group.stats[0].v, '2');
-    assert.ok(group.lines[0].text.indexOf('甲') >= 0);
+    assert.deepStrictEqual(group.bars.map(bar => bar.value), [2, 1]);
+    assert.strictEqual(group.lines.length, 0);
     const hw = sharecard.buildHwView({
       open: [{ subject: '高数', content: '习题 3.1', dueInfo: { txt: '明天 18:00 截止' } }],
       done: [{ subject: '英语', content: '背诵' }], nick: '测试账号', time: '10:00'
@@ -177,8 +178,9 @@ async function run(outerTest) {
       counts: { committee: 1, leagueText: '2', all: 30 }, time: '10:00'
     });
     assert.strictEqual(roster.stats[0].v, '1');
-    assert.ok(roster.lines[0].text.indexOf('班长') >= 0);
-    assert.strictEqual(roster.subtitle, '仅姓名与座号 · 不含学号');
+    assert.strictEqual(roster.bars[0].label, '班长');
+    assert.strictEqual(roster.lines.length, 0);
+    assert.strictEqual(roster.subtitle, '1 人 · 班委');
   });
 
   await T('分享卡 B5：长标题和关键信息在两种缩略图尺寸下可读', async function () {
@@ -313,7 +315,7 @@ async function run(outerTest) {
     assert.ok(/bind:image="shareAsImage"/.test(wxml), '分享弹层缺少图片分享事件');
     assert.ok(/open-type="share"/.test(sheet) && /class="ss-opt ss-opt--btn"/.test(sheet), '统一弹层缺少微信卡片分享按钮');
     assert.ok(/sharecard\.buildNoticeView/.test(js) && /shareflow\.prepare\(this, \{ title: card\.title, view, posterOpt/.test(js), '通知分享应生成 5:4 卡片与长图');
-    assert.ok(/'gid=' \+ encodeURIComponent\(gid\)/.test(js), '微信卡片应带 gid 深链');
+    assert.ok(/query: \{ gid: entry\.opts\.gid \}/.test(js), '微信卡片应使用发起分享时的 gid');
     assert.ok(/班级通知｜/.test(js), '卡片分享标题应带通知标题');
   });
 

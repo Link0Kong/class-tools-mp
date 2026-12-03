@@ -197,6 +197,7 @@ Page(shareflow.install({
       emptyText: view.emptyText,
       atText: fmtSync(store.get().classMembersAt)
     });
+    this.refreshShareMenu();
   },
 
   setQuery(e) {
@@ -211,6 +212,7 @@ Page(shareflow.install({
     if (TABS.indexOf(tab) < 0) return;
     if (tab === 'league' && !this._leagueLoaded) {
       this.setData({ tab: tab, edit: false, state: 'loading' });
+      this.refreshShareMenu();
       this.fetchLeague();
     } else {
       this.setData({ tab: tab, edit: false });
@@ -394,8 +396,11 @@ Page(shareflow.install({
       posterOpt: {
         title: '班级名单 · ' + (TAB_LABEL[this.data.tab] || '名单'),
         sub: '仅姓名、座号及页面显示的职务',
-        blocks: [{ label: '成员（' + this.data.list.length + '）',
-          lines: this.data.list.map(m => [m.seat != null ? '座 ' + m.seat : '', m.name, m.role].filter(Boolean).join(' · ')) }],
+        config: [['人数', this.data.list.length]],
+        blocks: [{ label: '成员（' + this.data.list.length + '）', table: {
+          headers: ['座号', '姓名', '职务'], ratios: [0.17, 0.32, 0.51],
+          rows: this.data.list.map(m => [m.seat, m.name, m.role])
+        } }],
         foot: '生成时间 ' + util.timeStr(), rec: util.recId('ROSTER')
       },
       view: sharecard.buildRosterView({
@@ -409,21 +414,5 @@ Page(shareflow.install({
 
   onPageScroll(e) { scrollmem.onScroll(this, e); },
   onHide() { scrollmem.save(this); this._swClear(); },
-  onUnload() { scrollmem.save(this); this._swClear(); },
-
-  onShareAppMessage() {
-    return share.message({
-      title: this._shareTitle(),
-      path: '/pages/committee/committee',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.roster
-    });
-  },
-  onShareTimeline() {
-    const tab = this.data.tab;
-    const label = TAB_LABEL[tab] || '名单';
-    return share.timeline({
-      title: '名单｜班委 · 团员 · 全班（' + label + '）',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.roster
-    });
-  }
+  onUnload() { scrollmem.save(this); this._swClear(); }
 }));

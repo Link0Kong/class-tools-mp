@@ -125,6 +125,7 @@ Page(shareflow.install({
       return { key: it.key, n: n, u: u, vals: vals };
     });
     this.setData({ rows: rows });
+    this.refreshShareMenu();
   },
   _shareOpenOpts() {
     return {
@@ -132,9 +133,11 @@ Page(shareflow.install({
       posterOpt: {
         title: '国标体测评分表',
         sub: [this.data.sex === 'f' ? '女' : '男', this.data.grade === '34' ? '大三/大四' : '大一/大二'].join(' · '),
-        blocks: this.data.rows.map(r => ({
-          label: r.n, lines: r.vals.map((value, i) => this.data.scores[i] + ' 分 · ' + value + (r.u || ''))
-        })),
+        config: [['性别', this.data.sex === 'f' ? '女' : '男'], ['年级', this.data.grade === '34' ? '大三/大四' : '大一/大二'], ['项目', this.data.rows.length]],
+        blocks: this.data.rows.map(r => ({ label: r.n, table: {
+          headers: ['得分', r.u ? '成绩（' + r.u + '）' : '成绩'], ratios: [0.32, 0.68], compact: true,
+          rows: r.vals.map((value, i) => [this.data.scores[i] + ' 分', value + (r.u || '')])
+        } })),
         foot: '生成时间 ' + util.timeStr(), rec: util.recId('FTTABLE')
       },
       view: sharecard.buildFttableView({
@@ -147,18 +150,5 @@ Page(shareflow.install({
   shareImage() { shareflow.shareImage(this); },
   onPageScroll(e) { scrollmem.onScroll(this, e); },
   onHide() { scrollmem.save(this); },
-  onUnload() { scrollmem.save(this); },
-  onShareAppMessage() {
-    return share.message({
-      title: '大学体测国标评分表 · ' + (this.data.sex === 'f' ? '女' : '男') + ' · ' + (this.data.grade === '34' ? '大三/大四' : '大一/大二'),
-      path: '/pages/fttable/fttable',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.fttable
-    });
-  },
-  onShareTimeline() {
-    return share.timeline({
-      title: '大学体测国标评分表',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.fttable
-    });
-  }
+  onUnload() { scrollmem.save(this); }
 }));

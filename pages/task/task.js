@@ -285,6 +285,7 @@ Page(shareflow.install({
         }
         if (this._shared) { this.openShared(this._shared); this._shared = null; }
       });
+      this.refreshShareMenu();
     } catch (e) {
       this.setData({ state: 'error', errorText: '读取任务失败：' + ((e && e.message) || e) });
     }
@@ -438,8 +439,12 @@ Page(shareflow.install({
     const t = task.findTask(id);
     if (!t) { util.toast('任务不存在'); return; }
     this.setData({ detail: { show: true, task: this.buildDetail(t) } });
+    this.refreshShareMenu();
   },
-  closeDetail() { this.setData({ 'detail.show': false }); },
+  closeDetail() {
+    this.setData({ 'detail.show': false });
+    this.refreshShareMenu();
+  },
   detailCheck() {
     const d = this.data.detail.task; if (!d) return;
     if (!d.done) { try { notify.cancelTask(d.id).catch(function () {}); } catch (e) {} }
@@ -1057,20 +1062,6 @@ Page(shareflow.install({
     this.setData({ 'shared.show': false });
     this.refresh(); util.toast('已保存为我的任务');
   },
-  _shareTaskQuery(t) {
-    if (!t) return '';
-    const p = {
-      t: String(t.title || '').slice(0, 60),
-      d: String(t.dueText || '').slice(0, 32),
-      l: String(t.listName || '').slice(0, 12),
-      n: '',
-      s: (t.steps || []).slice(0, 3).map(function (x) { return String(x.text || '').slice(0, 40); })
-    };
-    try {
-      const q = 'shared=' + encodeURIComponent(JSON.stringify(p));
-      return q.length <= 900 ? q : '';
-    } catch (e) { return ''; }
-  },
   _shareOpenOpts(silent) {
     const detail = this.data.detail;
     const time = util.timeStr();
@@ -1084,24 +1075,33 @@ Page(shareflow.install({
       view: sharecard.buildTaskView({ open: open, done: done, nick: identity.name(), time: time }),
       posterOpt: {
         title: '任务清单',
+        config: [['未完成', open.length], ['已完成', done.length]],
+        segments: [{ label: '未完成', value: open.length }, { label: '已完成', value: done.length }],
         blocks: [['未完成', open], ['已完成', done]].filter(x => x[1].length).map(([state, items]) => ({
           label: state + '（' + items.length + '）',
-          lines: items.map(t => [t.title, t.listName, t.dueText].filter(Boolean).join(' · '))
+          table: { headers: ['任务', '清单', '截止'], ratios: [0.5, 0.21, 0.29],
+            rows: items.map(t => [t.title, t.listName, t.dueText]) }
         })),
         foot: '生成时间 ' + time, rec: util.recId('TASK')
       }
     };
   },
   _detailShareOpts(d) {
-    const lines = (d.steps || []).slice(0, 6).map(function (s, i) {
+    const steps = d.steps || [];
+    const completed = steps.filter(step => step.done).length;
+    const lines = steps.slice(0, 6).map(function (s, i) {
       return { label: (s.done ? '✓ 步骤 ' : '步骤 ') + (i + 1), text: s.text };
     });
     return {
-      title: d.title, taskQuery: this._shareTaskQuery(d), taskSteps: (d.steps || []).map(step => step.text),
+      title: d.title, taskSteps: (d.steps || []).map(step => step.text),
       posterOpt: {
         title: d.title, sub: [d.listName, d.dueText, d.done ? '已完成' : '未完成'].filter(Boolean).join(' · '),
-        blocks: (d.steps || []).length ? [{ label: '步骤', lines: d.steps.map((step, i) =>
-          (i + 1) + '. ' + (step.done ? '已完成 · ' : '未完成 · ') + step.text) }] : [],
+        config: steps.length ? [['未完成', steps.length - completed], ['已完成', completed]] : [],
+        segments: [{ label: '未完成', value: steps.length - completed }, { label: '已完成', value: completed }],
+        blocks: steps.length ? [{ label: '步骤', table: {
+          headers: ['步骤', '状态', '内容'], ratios: [0.13, 0.19, 0.68],
+          rows: steps.map((step, i) => [i + 1, step.done ? '已完成' : '未完成', step.text])
+        } }] : [],
         foot: '生成时间 ' + util.timeStr(), rec: util.recId('TASK')
       },
       view: sharecard.buildTaskView({
@@ -1109,7 +1109,8 @@ Page(shareflow.install({
           title: d.title,
           subtitle: [d.listName, d.dueText, d.done ? '已完成' : '未完成'].filter(Boolean).join(' · '),
           lines: lines,
-          note: (d.steps || []).length > 6 ? '其余步骤可打开查看' : ''
+          progress: steps.length ? [steps.length - completed, completed] : null,
+          note: steps.length > 6 ? '其余步骤可打开查看' : ''
         },
         open: [], done: [], time: util.timeStr()
       })
@@ -1117,25 +1118,5 @@ Page(shareflow.install({
   },
   openShare() { const o = this._shareOpenOpts(); if (o) shareflow.open(this, o); },
   closeShare() { shareflow.close(this); },
-  shareImage() { shareflow.shareImage(this); },
-  onShareAppMessage() {
-    const entry = this.data.shareSheet && this._shareEntry;
-    const opts = entry && entry.opts;
-    const detail = this.data.detail;
-    const query = opts ? opts.taskQuery : detail.show && this._shareTaskQuery(detail.task);
-    return share.message({
-      title: query ? ('任务｜' + (opts ? opts.title : detail.task.title)) : '班级工具｜任务',
-      path: '/pages/task/task', query: query || '',
-      imageUrl: query && this.data.shareImg || sharecard.FALLBACK.task
-    });
-  },
-  onShareTimeline() {
-    const d = this.data.detail;
-    const title = d.show && d.task ? ('任务｜' + d.task.title) : '我的任务｜班级工具';
-    return share.timeline({
-      title: title,
-      query: d.show && d.task ? this._shareTaskQuery(d.task) : '',
-      imageUrl: this.data.shareImg || sharecard.FALLBACK.task
-    });
-  }
+  shareImage() { shareflow.shareImage(this); }
 }));

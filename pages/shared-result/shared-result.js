@@ -4,16 +4,49 @@ const { ID, PAGE } = require('../../utils/resultshare.js');
 const identity = require('../../utils/identity.js');
 const cloud = require('../../utils/cloud.js');
 const share = require('../../utils/share.js');
+const sharecard = require('../../utils/sharecard.js');
+const shareflow = require('../../utils/shareflow.js');
 const util = require('../../utils/util.js');
 
 Page({
-  data: { state: 'loading', error: '', result: null, canVerify: false, copied: false },
+  data: { state: 'loading', error: '', result: null, canVerify: false, copied: false, shareReady: false },
   onLoad(options) { this._id = String((options || {}).rs || ''); },
   onShow() {
-    share.enable();
-    if (!this.data.result || this._revision !== identity.revision() || this._expiry <= Date.now()) this.load();
+    this._shareHidden = false;
+    this._syncShare();
+    if (!this._canShare()) this.load();
   },
-  onUnload() { this._dead = true; },
+  onReady() {
+    this._shareCanvasReady = true;
+    this._paintShareCover();
+  },
+  onHide() {
+    this._shareHidden = true;
+    share.watchExpiry(this);
+  },
+  onUnload() {
+    this._dead = true;
+    share.watchExpiry(this);
+  },
+  _canShare() {
+    return this.data.state === 'data' && this.data.result && ID.test(this._id) &&
+      this._revision === identity.revision() && this._expiry > Date.now();
+  },
+  _syncShare() {
+    if (this._dead || this._shareHidden) return;
+    const ready = !!this._canShare();
+    this.setData({ shareReady: ready });
+    share.setMenu(this, ready);
+    share.watchExpiry(this, ready && this._expiry, () => this._syncShare());
+  },
+  _paintShareCover() {
+    const cover = this._cover;
+    if (!this._shareCanvasReady || !cover || cover.rendered) return;
+    cover.rendered = true;
+    const needed = () => !this._dead && this._cover === cover && !!this._canShare();
+    shareflow.renderCard(this, 'shareCanvas', cover.view, false, needed).then(path => { cover.friend = path; });
+    shareflow.renderCard(this, 'shareCanvas', cover.view, true, needed).then(path => { cover.square = path; });
+  },
   verify() {
     if (!ID.test(this._id)) return;
     if (identity.has()) identity.clear();
@@ -27,14 +60,21 @@ Page({
     }
     if (!identity.has()) { this.verify(); return; }
     this._loading = true;
-    this.setData({ state: 'loading', result: null, canVerify: false, copied: false });
+    this._cover = null;
+    this.setData({ state: 'loading', result: null, canVerify: false, copied: false, shareReady: false });
+    this._syncShare();
+    const revision = identity.revision();
     cloud.resultShareGet(this._id).then(response => {
-      if (this._dead) return;
-      const data = response.data || {};
+      if (this._dead || revision !== identity.revision()) return;
+      const data = response && response.data || {};
       if (data.ok && data.snapshot) {
         this._revision = identity.revision();
         this._expiry = Date.parse(data.expiresAt);
-        this.setData({ state: 'data', result: data.snapshot });
+        this._cover = { view: sharecard.buildResultView(data.snapshot) };
+        this.setData({ state: 'data', result: data.snapshot }, () => {
+          this._syncShare();
+          this._paintShareCover();
+        });
         return;
       }
       if (response.error === 'http401') { this.verify(); return; }
@@ -42,6 +82,10 @@ Page({
       const denied = ['forbidden', 'http403'].includes(code);
       const errors = { missing: '分享内容不存在', expired: '分享内容已过期' };
       this.setData({ state: 'error', canVerify: denied, error: denied ? '当前身份无法查看此内容' : errors[code] || '暂时无法读取分享内容' });
+    }).catch(() => {
+      if (!this._dead && revision === identity.revision()) {
+        this.setData({ state: 'error', error: '暂时无法读取分享内容' });
+      }
     }).finally(() => { this._loading = false; });
   },
   copyTask() {
@@ -60,10 +104,20 @@ Page({
     if (proof) wx.navigateTo({ url: '/pages/drawrec/drawrec?id=' + encodeURIComponent(proof) });
   },
   onShareAppMessage() {
-    return this.data.result ? share.message({ path: PAGE, query: { rs: this._id }, title: this.data.result.title }) : share.message();
+    if (!this._canShare()) return;
+    const cover = this._cover;
+    return share.message({
+      path: PAGE, query: { rs: this._id }, title: this.data.result.title,
+      imageUrl: cover && (cover.friend || sharecard.fallback(cover.view))
+    });
   },
   onShareTimeline() {
-    return share.timeline({ query: { rs: this._id }, title: this.data.result && this.data.result.title });
+    if (!this._canShare()) return;
+    const cover = this._cover;
+    return share.timeline({
+      query: { rs: this._id }, title: this.data.result.title,
+      imageUrl: cover && (cover.square || share.timelineImage(sharecard.fallback(cover.view)))
+    });
   }
 });
 

@@ -2,7 +2,7 @@
 // 版式规格：web/tools/tests/export_card_v2_spec.md（1.5.1，与网页端 exportCard() 逐像素同版式）
 //   760 逻辑宽 / DPR2；主卡内缩 22、圆角 22、柔和投影；左上 primary→primary2 渐变装饰条 + 三色圆点品牌行；
 //   标题 / 副标题 / 分隔线；参数配置双列 tinted 面板（实测宽度自动判断两列/单列）；区块标题方块；
-//   内容块三种：text（兼容 string / rich runs / mono）/ chips / groups；页脚生成时间 + 唯一编号 + 品牌三色点；
+//   内容可按清单、号牌、小组、表格和状态比例呈现。
 //   斜向平铺水印裁剪在主卡内（alpha 0.03、700 15px），页面底色上不会被切一半。
 // 与网页版的差异：网页用 document.createElement('canvas') + toBlob 直接下载；
 // 小程序改用 <canvas type="2d"> + wx.canvasToTempFilePath + wx.saveImageToPhotosAlbum（含授权失败分支）；
@@ -178,6 +178,23 @@ function drawCard(g, canvas, opt) {
 
   /* ---------- 内容块预排版 ---------- */
   const blocks = rawBlocks.map(function (b) {
+    if (b.table) {
+      const headers = b.table.headers;
+      const ratios = b.table.ratios || headers.map(() => 1 / headers.length);
+      const widths = ratios.map(ratio => CW * ratio);
+      const compact = !!b.table.compact;
+      const lineHeight = compact ? 17 : 21;
+      const padding = compact ? 7 : 16;
+      const layout = (row, header) => {
+        setFont(header ? 800 : 500, compact || header ? 13 : 14);
+        const cells = headers.map((_, i) => wrap(g, String(row[i] == null ? '' : row[i]), widths[i] - 24));
+        return { cells, height: Math.max(1, ...cells.map(cell => cell.length)) * lineHeight + padding };
+      };
+      const head = layout(headers, true);
+      const rows = b.table.rows.map(row => layout(row, false));
+      return { kind: 'table', label: b.label, widths, head, rows, lineHeight, compact,
+        height: head.height + rows.reduce((sum, row) => sum + row.height, 0) };
+    }
     if (b.chips) {
       const hChip = 30, padX = 11, gap = 7, rowGap = 7, rows = [];
       let cur = [], curW = 0;
@@ -271,7 +288,10 @@ function drawCard(g, canvas, opt) {
   }
 
   /* ---------- 计算总高（高度自适应，无空底） ---------- */
-  let y = CFG.top + CFG.height;
+  const segments = (opt.segments || []).filter(segment => segment && Number(segment.value) >= 0);
+  const segmentTotal = segments.reduce((sum, segment) => sum + Number(segment.value), 0);
+  const segmentTop = CFG.top + CFG.height + 17;
+  let y = segmentTotal > 0 ? segmentTop + 37 : CFG.top + CFG.height;
   blocks.forEach(function (b, i) {
     y += (i === 0 ? 30 : 26);
     b.labelBase = y;
@@ -377,10 +397,41 @@ function drawCard(g, canvas, opt) {
     }
   })();
 
-  /* ---------- 内容块（text / chips / groups） ---------- */
+  if (segmentTotal > 0) {
+    const tones = [P.primary, P.sand, P.primary2];
+    let start = X;
+    let legend = X;
+    segments.forEach((segment, i) => {
+      const width = CW * Number(segment.value) / segmentTotal;
+      g.fillStyle = tones[i % tones.length];
+      if (width > 0) g.fillRect(start, segmentTop, width, 14);
+      g.fillRect(legend, segmentTop + 23, 9, 9);
+      setFont(700, 13);
+      g.fillStyle = P.ink;
+      g.fillText(String(segment.label) + ' ' + segment.value, legend + 15, segmentTop + 32);
+      start += width;
+      legend += CW / segments.length;
+    });
+  }
+
+  /* ---------- 内容块 ---------- */
   blocks.forEach(function (b) {
     sectionLabel(b.label, b.labelBase);
-    if (b.kind === 'chips') {
+    if (b.kind === 'table') {
+      let yy = b.top;
+      [b.head, ...b.rows].forEach((row, i) => {
+        g.fillStyle = i === 0 ? P.panelBorder : i % 2 ? P.groupBg : P.card;
+        g.fillRect(X, yy, CW, row.height);
+        setFont(i === 0 ? 800 : 500, b.compact || i === 0 ? 13 : 14);
+        g.fillStyle = i === 0 ? P.ink : P.ink2;
+        let xx = X;
+        row.cells.forEach((cell, j) => {
+          cell.forEach((line, k) => g.fillText(line, xx + 12, yy + (b.compact ? 17 : 24) + k * b.lineHeight));
+          xx += b.widths[j];
+        });
+        yy += row.height;
+      });
+    } else if (b.kind === 'chips') {
       b.rows.forEach(function (row, ri) {
         const yy = b.top + ri * (b.hChip + b.rowGap);
         let xx = X;
