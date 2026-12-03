@@ -519,7 +519,7 @@ Page({
       : power.trendLine(histRange, power.trendLimit(rng));
     const noUpd = slowRoom ? power.noUpdateText(rng, histRange) : '';
     this._linePoints = tl.points || [];        // canvas 绘制用（不进 data；x 已按时间比例 0–1）
-    this._rechargeMarks = tl.rechargeMarks || [];   // 充值位置（画竖虚线；趋势值已折算）
+    this._rechargeXs = tl.rechargeXs || [];   // 充值位置（画竖虚线；趋势值已折算）
     this._slowCadence = slowRoom;              // canvas：阶梯线 + 变化点圆点 + 无更新提示（画在绘图区内）
     this._noUpd = noUpd;
     if (!this._cw) {
@@ -539,15 +539,16 @@ Page({
         ? ('更新 ' + power.updText(new Date(est.lastChange).toISOString()))
         : (hist30.length ? '近 30 天无变化' : '—'))
       : (row && row.upd ? ('更新 ' + power.updText(row.upd)) : '—');
+    const precision = tl.hi - tl.lo < 0.2 ? 2 : 1;
     const trend = {
-      empty: tl.empty, note: tl.note,
+      flat: tl.flat, empty: tl.empty, note: tl.note,
       title: meta.title, dropLabel: meta.dropLabel, startLabel: rng === '24h' ? '起点' : '起',
       startText: power.fmtDrop(dRange.start),
       curText: power.fmtDrop(q != null ? q : dRange.end),
       dropText: power.fmtDrop(dRange.drop != null && dRange.drop > 0 ? dRange.drop : null),
-      hiText: tl.hi != null ? tl.hi.toFixed(1) : '—',
-      midText: tl.mid != null ? tl.mid.toFixed(1) : '—',
-      loText: tl.lo != null ? tl.lo.toFixed(1) : '—',
+      hiText: tl.hi != null ? tl.hi.toFixed(precision) : '—',
+      midText: tl.mid != null ? tl.mid.toFixed(precision) : '—',
+      loText: tl.lo != null ? tl.lo.toFixed(precision) : '—',
       recharge: !!(tl.recharge || dRange.recharge),
       recharged: !!tl.recharge,
       rechargeTotalText: tl.recharge ? power.fmtDrop(tl.rechargeTotal) : '',
@@ -655,24 +656,22 @@ Page({
       const px = function (p) { return padX + p.x * (W - padX * 2); };
       const py = function (p) { return padT + p.y * (H - padT - padB); };
       ctx.clearRect(0, 0, W, H);
-      // 2 条水平网格（对齐网站 .pw-trend-grid 的 32% / 72%）
+      // 网格与纵轴刻度共用绘图区边界。
       ctx.strokeStyle = 'rgba(78,144,130,.16)';
       ctx.lineWidth = 1;
-      [0.32, 0.72].forEach(function (f) {
+      (this.data.trend.flat ? [0.5] : [0, 0.5, 1]).forEach(function (f) {
         const gy = padT + f * (H - padT - padB);
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
       });
       // 充值位置竖虚线（趋势已折算；只做标记）。canvas ctx 在测试/旧基础库可能方法不全 → try 保护
-      if (this._rechargeMarks && this._rechargeMarks.length) {
+      if (this._rechargeXs && this._rechargeXs.length) {
         try {
           if (ctx.save) ctx.save();
           ctx.strokeStyle = 'rgba(185,143,99,.55)';
           ctx.lineWidth = 1;
           if (ctx.setLineDash) ctx.setLineDash([3, 3]);
-          this._rechargeMarks.forEach(function (idx) {
-            const pt = points[idx];
-            if (!pt) return;
-            const x = px(pt);
+          this._rechargeXs.forEach(function (frac) {
+            const x = padX + frac * (W - padX * 2);
             ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, H - padB); ctx.stroke();
           });
           if (ctx.setLineDash) ctx.setLineDash([]);

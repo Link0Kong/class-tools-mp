@@ -67,7 +67,7 @@
         <text class="t-title-m">{{trend.title}}</text>
         <!-- v13（规格 power_cadence_spec.md §3）：13/16 号楼网关日更 → 固定「日更」短徽标（始终显示） -->
         <text class="pw-daily" wx:if="{{trend.daily}}" aria-label="{{trend.dailyTitle}}">{{trend.dailyText}}</text>
-        <text class="pw-recharge" wx:if="{{trend.recharge}}" title="{{trend.recharged ? '充值跳变已折算，曲线按实际用电趋势显示' : ''}}">{{trend.recharged ? '期间有充值（已折算）' : '期间有充值'}}</text>
+        <text class="pw-recharge" wx:if="{{trend.recharge}}" title="{{trend.recharged ? '历史刻度已折算至最新余额，点击采样点可查看当时余额' : ''}}">{{trend.recharged ? '期间有充值（已折算）' : '期间有充值'}}</text>
         <text class="pw-slow" wx:if="{{trend.slow}}">{{trend.slowText}}</text>
       </view>
       <view class="pw-trend-top">
@@ -102,9 +102,9 @@
           <view class="pw-yaxis">
             <view class="pw-yline"></view>
             <block wx:if="{{!trend.empty}}">
-              <text class="pw-ylab pw-ylab--hi">{{trend.hiText}}</text>
+              <text wx:if="{{!trend.flat}}" class="pw-ylab pw-ylab--hi">{{trend.hiText}}</text>
               <text class="pw-ylab pw-ylab--mid">{{trend.midText}}</text>
-              <text class="pw-ylab pw-ylab--lo">{{trend.loText}}</text>
+              <text wx:if="{{!trend.flat}}" class="pw-ylab pw-ylab--lo">{{trend.loText}}</text>
             </block>
           </view>
         </view>

@@ -133,7 +133,7 @@ function rvOf(b, room) {
 function normalizeRow(row) {
   if (!row) return null;
   const q = Number(row.quantity);
-  const ok = isFinite(q);
+  const ok = row.quantity != null && String(row.quantity).trim() !== '' && isFinite(q);
   return {
     id: String(row.id || ''),
     label: String(row.label || ''),
@@ -150,7 +150,8 @@ function normalizeRow(row) {
 function normalizeHistory(list) {
   const out = [];
   (Array.isArray(list) ? list : []).forEach(function (r) {
-    const q = Number(r && r.quantity);
+    if (!r || r.quantity == null || String(r.quantity).trim() === '') return;
+    const q = Number(r.quantity);
     const t = Date.parse((r && r.ts) || '');
     if (isFinite(q) && isFinite(t)) out.push({ q: q, t: t });
   });
@@ -749,54 +750,54 @@ function trendLimit(range) { return TREND_LIMIT[rangeMeta(range).k] || TREND_MAX
 function trendLine(hist, maxPoints) {
   const cap = Math.max(2, +maxPoints || TREND_MAX);
   const out = { empty: true, note: '', count: 0, points: [], hi: null, mid: null, lo: null, min: null, max: null, flat: false };
-  const pts = (Array.isArray(hist) ? hist : []).filter(function (p) { return p && isFinite(p.q) && isFinite(p.t); });
+  const pts = (Array.isArray(hist) ? hist : []).filter(function (p) { return p && p.q != null && String(p.q).trim() !== '' && isFinite(p.q) && isFinite(p.t); });
   if (!pts.length) { out.note = '未选择宿舍'; return out; }
   if (pts.length < 2) { out.note = '数据积累中'; return out; }
-  let list = pts;
-  if (pts.length > cap) {
-    list = [];
-    for (let i = 0; i < cap; i++) {
-      const idx = Math.round(i * (pts.length - 1) / (cap - 1));
-      if (!list.length || list[list.length - 1].t !== pts[idx].t) list.push(pts[idx]);
+  // 先在完整序列上向前折算，让末点等于实测余额。充值标记独立于抽稀点。
+  const t0 = pts[0].t, tSpan = Math.max(1, pts[pts.length - 1].t - t0);
+  const vals = new Array(pts.length), rechargeXs = [];
+  let cumRech = 0;
+  for (let i = pts.length - 1; i >= 0; i--) {
+    vals[i] = Number(pts[i].q) + cumRech;
+    if (i > 0) {
+      const delta = Number(pts[i].q) - Number(pts[i - 1].q);
+      if (delta > 0.5) {
+        cumRech += delta;
+        rechargeXs.push((pts[i].t - t0) / tSpan);
+      }
     }
   }
-  /* 2026-11-12（与网页同步）：区间内大额充值会让剩余电量整体抬高、把日常下降压成平线。
-     绘图值改为「扣除累计充值后的折算剩余」（连续下降）；q 仍保留真实剩余供游标/详情；
-     充值位置用 rechargeMarks 标记。 */
-  const vals = [], rechargeMarks = [];
-  let cumRech = 0;
-  list.forEach(function (p, i) {
-    if (i > 0) {
-      const dq = Number(p.q) - Number(list[i - 1].q);
-      if (dq > 0.5) { cumRech += dq; rechargeMarks.push(i); }   // 充值/修正：加回累计，折算值连续
-    }
-    vals.push(Number(p.q) - cumRech);
-  });
   let lo = vals[0], hi = vals[0];
   vals.forEach(function (v) { if (v < lo) lo = v; if (v > hi) hi = v; });
   const flat = (hi - lo) < CH;                 // 规格 §3：全平 → 垂直居中（不再贴底）
-  if (hi - lo < 0.05) hi = lo + 0.05;
+  if (flat) {
+    lo = vals[vals.length - 1] - 0.05;
+    hi = vals[vals.length - 1] + 0.05;
+  } else if (hi - lo < 0.05) hi = lo + 0.05;
   const span = hi - lo;
-  const t0 = list[0].t, t1 = list[list.length - 1].t, tSpan = Math.max(1, t1 - t0);
+  const count = Math.min(cap, pts.length);
   out.empty = false;
-  out.count = list.length;
   out.hi = hi;
   out.mid = (hi + lo) / 2;
   out.lo = lo;
   out.min = lo;
   out.max = hi;
   out.flat = flat;
-  out.recharge = rechargeMarks.length > 0;
+  out.recharge = rechargeXs.length > 0;
   out.rechargeTotal = Math.round(cumRech * 100) / 100;
-  out.rechargeMarks = rechargeMarks;
-  list.forEach(function (p, i) {
+  out.rechargeXs = rechargeXs.reverse();
+  for (let j = 0; j < count; j++) {
+    const i = Math.round(j * (pts.length - 1) / (count - 1));
+    const p = pts[i];
+    if (count < pts.length && out.points.length && p.t === out.points[out.points.length - 1].t) continue;
     out.points.push({
       x: Math.max(0, Math.min(1, (p.t - t0) / tSpan)),
       y: flat ? 0.5 : Math.max(0, Math.min(1, (hi - vals[i]) / span)),
       q: p.q,
       t: p.t
     });
-  });
+  }
+  out.count = out.points.length;
   return out;
 }
 

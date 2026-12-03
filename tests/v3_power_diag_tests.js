@@ -1350,8 +1350,8 @@ function run(test) {
       const tl = pw.trendLine(hist, 10);
       assert.strictEqual(tl.empty, false);
       assert.strictEqual(tl.recharge, true, '应识别充值跳变');
-      assert.strictEqual(tl.rechargeMarks.length, 1, '1 个充值位置');
-      assert.strictEqual(tl.rechargeMarks[0], 3);
+      assert.strictEqual(tl.rechargeXs.length, 1, '1 个充值位置');
+      assert.strictEqual(tl.rechargeXs[0], 0.6);
       assert.ok(Math.abs(tl.rechargeTotal - 29.2) < 0.01, '充值累计约 29.2：' + tl.rechargeTotal);
       // 折算后范围 = 实际用电 3.2 度（原始 100→126 范围 26 度）
       assert.ok(tl.hi - tl.lo <= 3.5, '折算后 y 范围应按用电：' + (tl.hi - tl.lo));
@@ -1361,13 +1361,23 @@ function run(test) {
       assert.strictEqual(tl.points[5].q, 126);
       // 折算值连续：充值后第一点 y 与充值前最后一点接近（不会出现大跳变）
       assert.ok(Math.abs(tl.points[3].y - tl.points[2].y) < 0.2, '充值处折算曲线应连续');
+      const gap = pw.normalizeHistory([1, null, ' ', '0', 20].map((quantity, i) =>
+        ({ quantity, ts: new Date(t0 + i * 3600e3).toISOString() })));
+      assert.deepStrictEqual(gap.map(p => p.q), [1, 0, 20]);
+      // 两次充值都落在抽稀点之间，旧算法将其误读为一次 +10。
+      const sparse = pw.trendLine([2, 1, 21, 15, 25, 12].map((q, i) => ({ q, t: i + 1 })), 2);
+      assert.deepStrictEqual(sparse.rechargeXs, [0.4, 0.8]);
+      assert.deepStrictEqual([sparse.rechargeTotal, sparse.hi, sparse.lo], [30, 32, 12]);
+      assert.deepStrictEqual(sparse.points.map(p => p.q), [2, 12]);
+      const flat = pw.trendLine([{ t: 1, q: 1 }, { t: 2, q: 21 }]);
+      assert.strictEqual(flat.mid, 21);
       // 无充值区间不标记（旧行为不变）
       const noRech = pw.trendLine(pw.normalizeHistory([
         { quantity: 100, ts: new Date(t0).toISOString() },
         { quantity: 90, ts: new Date(t0 + 3600e3).toISOString() }
       ]));
       assert.strictEqual(noRech.recharge, false);
-      assert.deepStrictEqual(noRech.rechargeMarks, []);
+      assert.deepStrictEqual(noRech.rechargeXs, []);
     });
 
     /* ============================================================

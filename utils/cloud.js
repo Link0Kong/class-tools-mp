@@ -2005,7 +2005,8 @@ function powerHistMerge(lists) {
   (lists || []).forEach(function (list) {
     (Array.isArray(list) ? list : []).forEach(function (r) {
       const t = Date.parse(r && r.ts);
-      const q = Number(r && r.quantity);
+      if (!r || r.quantity == null || String(r.quantity).trim() === '') return;
+      const q = Number(r.quantity);
       if (!isFinite(t) || !isFinite(q)) return;              // 页面归一同样会丢弃非法行
       const slot = powerHistSlot(t), dist = Math.abs(t - slot), old = map[slot];
       if (!old || dist < old.dist) map[slot] = { row: r, t: t, dist: dist };
