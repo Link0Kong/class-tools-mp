@@ -53,6 +53,14 @@ function get() {
 function has() { return !!get(); }
 
 let sessionRevision = 0;
+const sessionListeners=new Set();
+function onSessionChange(listener) {
+  sessionListeners.add(listener);
+  return ()=>sessionListeners.delete(listener);
+}
+function notifySessionChange() {
+  sessionListeners.forEach(listener=>{try {listener();} catch(e) { /* independent readers */ }});
+}
 function revision() { return sessionRevision; }
 function save(id) {
   const v = normalize(id);
@@ -71,6 +79,7 @@ function save(id) {
   try { wx.setStorageSync(KEY, JSON.stringify(v)); } catch (e) { return null; }
   sessionRevision++;
   _expiredAt = 0;
+  notifySessionChange();
   require('./cloud.js').sessionChanged();
   return v;
 }
@@ -80,6 +89,7 @@ function clear() {
   sessionRevision++;
   try { require('./cloud.js').sessionChanged(); } catch (e) {}
   try { wx.removeStorageSync(KEY); } catch (e) { /* ignore */ }
+  notifySessionChange();
   // 隐私：退出身份即清掉持久缓存（通知按 audience 过滤，不能让下一名同学在同一台手机看到）
   try { require('./cache.js').clearAll(); } catch (e) { /* ignore */ }
 }
@@ -185,7 +195,7 @@ function logout() {
 
 module.exports = {
   KEY, IDENTITY_PAGE,
-  get, has, save, clear, revision,
+  get, has, save, clear, revision, onSessionChange,
   token, sid, name, role, badge, isAdmin, label,
   isCommitteeOf, isCommittee, isTestSid, isTest,
   ensure, goIdentity, login, logout, onAuthExpired

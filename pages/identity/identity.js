@@ -30,6 +30,7 @@ Page({
     options = options || {};
     this._resultShare = /^[0-9a-f]{32}$/.test(String(options.resultShare || '')) ? options.resultShare : '';
     this._ttShare = /^[0-9a-f]{32}$/.test(String(options.ttShare || '')) ? options.ttShare : '';
+    this._knowledgeArticle = /^[A-Za-z0-9_-]{1,100}$/.test(String(options.knowledgeArticle || '')) ? options.knowledgeArticle : '';
     // AI 接力到身份页（未认证 / 身份失效）：消费掉 handoff 即可，页面守卫与自动进入工作台逻辑不变
     this._agent = agent.pick(this);
     this._agentQ = agent.pickQuery(options);
@@ -69,6 +70,11 @@ Page({
     const tryEnter = (n) => {
       this._t = null;
       if (!identity.has()) { this._entering = false; this._auto = false; return; }
+      if (this._knowledgeArticle) {
+        wx.reLaunch({ url: '/pages/knowledge/read?id=' + encodeURIComponent(this._knowledgeArticle),
+          fail: () => { this._entering = false; this._auto = false; } });
+        return;
+      }
       if (this._ttShare || this._resultShare) {
         wx.reLaunch({
           url: this._ttShare ? '/pages/tt/tt?ts=' + this._ttShare : '/pages/shared-result/shared-result?rs=' + this._resultShare,

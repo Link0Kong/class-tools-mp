@@ -194,7 +194,9 @@ App({
       this.stopSync();
       this.clearWarm();
       // 启动页本来就是身份页，不要重复 reLaunch 造成循环
-      if (currentRoute() && currentRoute().indexOf(IDENTITY_ROUTE) < 0) identity.goIdentity();
+      const route = currentRoute();
+      // The article reader preserves its validated return destination, or reads an explicit public capability.
+      if (route && route !== 'pages/knowledge/read' && route.indexOf(IDENTITY_ROUTE) < 0) identity.goIdentity();
       return;
     }
     this.startSync();

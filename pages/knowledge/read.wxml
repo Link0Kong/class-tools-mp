@@ -1,0 +1,66 @@
+<page-meta page-style="{{themeStyle}}"></page-meta>
+<template name="table">
+  <scroll-view scroll-x class="table"><view class="row"><text wx:for="{{table.columns}}" wx:key="index" class="cell heading">{{item}}</text></view>
+    <view class="row" wx:for="{{table.rows}}" wx:for-item="row" wx:key="index"><text wx:for="{{row}}" wx:key="index" class="cell">{{item}}</text></view>
+  </scroll-view>
+</template>
+<view class="studio {{themeClass}}">
+  <view wx:if="{{loading}}">正在读取文章…</view>
+  <view wx:elif="{{error}}">{{error}}<button bindtap="load">重试</button></view>
+  <block wx:else>
+    <text class="article-title">{{title}}</text><text class="meta">{{byline}}</text>
+    <text wx:if="{{summary}}" class="summary">{{summary}}</text>
+    <view wx:for="{{blocks}}" wx:key="id" wx:for-index="i" id="knowledge-block-{{i}}" class="block">
+      <block wx:if="{{item.kind==='markdown'}}"><block wx:for="{{item.parts}}" wx:for-item="part" wx:key="index">
+        <rich-text nodes="{{part.html}}" selectable aria-label="{{item.caption}}"/>
+        <block wx:for="{{part.refs}}" wx:for-item="ref" wx:key="index">
+          <image wx:if="{{media['img_'+ref.id]}}" class="figure" src="{{media['img_'+ref.id]}}" mode="widthFix" aria-label="{{ref.alt}}"/>
+        </block>
+      </block></block>
+      <scroll-view wx:elif="{{item.kind==='math'}}" scroll-x class="formula"><image src="{{item.formula.url}}" style="width:{{item.formula.w}}px;height:{{item.formula.h}}px" mode="aspectFit" aria-label="{{item.caption}}"/></scroll-view>
+      <image wx:elif="{{item.kind==='svg'}}" class="figure" src="{{item.image}}" mode="widthFix" lazy-load aria-label="{{item.caption}}"/>
+      <text wx:elif="{{item.kind==='code'||item.kind==='label'}}" selectable class="{{item.kind==='code'?'code':'heading'}}">{{item.text}}</text>
+      <block wx:elif="{{item.kind==='data-table'}}"><template is="table" data="{{table:item.table}}"/><text wx:if="{{item.remaining}}" class="meta">另有 {{item.remaining}} 行，可在完整阅读器查看。</text></block>
+      <block wx:elif="{{item.kind==='chart'}}">
+        <view wx:for="{{item.series}}" wx:for-item="series" wx:key="name"><text class="heading">{{series.name}}</text>
+          <view wx:for="{{series.points}}" wx:for-item="point" wx:key="index" class="point"><text>{{point.label}}　{{point.value}}</text><view class="bar" style="width:{{point.width}}%"></view></view>
+          <text wx:if="{{series.more}}" class="meta">这里只列出前 50 个值。</text></view>
+        <text wx:if="{{item.source}}" class="meta">{{item.source}}</text>
+      </block>
+      <block wx:elif="{{item.kind==='steps'||item.kind==='animation'||item.kind==='code-trace'}}">
+        <text wx:if="{{item.source}}" selectable class="code">{{item.source}}</text><text class="heading">{{item.step.title}}</text>
+        <text>{{item.step.text}}</text><text wx:if="{{item.step.line}}" class="meta">执行至第 {{item.step.line}} 行</text>
+        <text wx:if="{{item.step.variablesText}}" class="meta">{{item.step.variablesText}}</text>
+        <view class="cells"><text wx:for="{{item.step.cells}}" wx:for-item="cell" wx:key="index" class="token {{cell.active?'active':''}}">{{cell.value}}</text></view>
+        <image wx:if="{{item.step.image}}" class="figure" src="{{item.step.image}}" mode="widthFix"/>
+        <view class="actions"><button data-i="{{i}}" data-delta="-1" disabled="{{!item.stepIndex}}" bindtap="step">上一步</button>
+          <button data-i="{{i}}" bindtap="play">{{item.playing?'暂停':'播放'}}</button><button data-i="{{i}}" data-delta="1" disabled="{{item.stepIndex+1>=item.count}}" bindtap="step">下一步</button></view>
+      </block>
+      <block wx:elif="{{item.kind==='lab'}}">
+        <image wx:if="{{item.image}}" class="figure" src="{{item.image}}" mode="widthFix" aria-label="{{item.caption}}"/>
+        <view wx:for="{{item.controls}}" wx:for-item="ctrl" wx:for-index="c" wx:key="key"><text>{{ctrl.label}}　{{ctrl.selected}}</text>
+          <slider wx:if="{{ctrl.kind==='range'}}" min="{{ctrl.min}}" max="{{ctrl.max}}" step="{{ctrl.step}}" value="{{ctrl.selected}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"/>
+          <switch wx:elif="{{ctrl.kind==='switch'}}" checked="{{ctrl.selected}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"/>
+          <picker wx:elif="{{ctrl.options && ctrl.kind!=='multi'}}" range="{{ctrl.options}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"><view class="field">选择{{ctrl.label}}</view></picker>
+          <input wx:elif="{{ctrl.kind==='number'||ctrl.kind==='text'}}" class="field" value="{{ctrl.selected}}" type="{{ctrl.kind==='number'?'digit':'text'}}" data-i="{{i}}" data-c="{{c}}" bindblur="change"/>
+        </view>
+        <text wx:for="{{item.outputs}}" wx:key="index" class="meta">{{item}}</text>
+        <template wx:if="{{item.table}}" is="table" data="{{table:item.table}}"/>
+        <view wx:for="{{item.series}}" wx:for-item="series" wx:key="name"><text>{{series.name}}</text><view wx:for="{{series.points}}" wx:for-item="point" wx:key="index" class="point">{{point.label}}　{{point.value}}<view class="bar" style="width:{{point.width}}%"></view></view></view>
+        <button data-i="{{i}}" bindtap="reset">重置实验</button>
+      </block>
+      <block wx:elif="{{item.kind==='quiz'}}"><view wx:for="{{item.questions}}" wx:for-item="question" wx:for-index="q" wx:key="index">
+        <text class="heading">{{question.prompt}}</text>
+        <checkbox-group wx:if="{{question.kind==='multiple'}}" data-i="{{i}}" data-q="{{q}}" bindchange="answer"><label wx:for="{{question.choices}}" wx:key="index" class="choice"><checkbox value="{{item}}"/>{{item}}</label></checkbox-group>
+        <input wx:elif="{{question.kind==='text'}}" placeholder="输入答案" class="field" data-i="{{i}}" data-q="{{q}}" bindinput="answer"/>
+        <radio-group wx:else data-i="{{i}}" data-q="{{q}}" bindchange="answer"><label wx:for="{{question.choices}}" wx:key="index" class="choice"><radio value="{{item}}"/>{{item}}</label></radio-group>
+        <view class="actions"><button data-i="{{i}}" data-q="{{q}}" bindtap="grade">检查答案</button><button wx:if="{{question.hint<question.hints.length}}" data-i="{{i}}" data-q="{{q}}" bindtap="hint">提示</button></view>
+        <text wx:if="{{question.hint}}" class="meta">{{question.hints[question.hint-1]}}</text>
+        <text wx:if="{{question.feedback}}">{{question.feedback}}　{{question.explanation}}</text>
+      </view></block>
+      <text wx:else selectable>{{item.fallback}}</text>
+    </view>
+    <button wx:if="{{more}}" bindtap="nextBlocks">继续阅读</button>
+    <view class="actions"><button wx:if="{{canBookmark}}" disabled="{{busy}}" bindtap="bookmark">{{bookmarked?'取消收藏':'收藏文章'}}</button><button bindtap="copy">复制网页链接</button></view>
+  </block>
+</view>

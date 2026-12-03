@@ -207,13 +207,13 @@ function run(test) {
 
   return (async function () {
     /* ============================================================
-       需求 1：版本号 2.1.3（唯一来源 + 我的页 + 文档）
+       需求 1：版本号 2.2.0（唯一来源 + 我的页 + 文档）
        ============================================================ */
-    await test('需求1：utils/version.js 是唯一版本来源（2.1.3）', function () {
+    await test('需求1：utils/version.js 是唯一版本来源（2.2.0）', function () {
       purge();
       const v = R('utils/version.js');
-      assert.strictEqual(v.VERSION, '2.1.3');
-      assert.strictEqual(v.text(), '班级工具 · v2.1.3');
+      assert.strictEqual(v.VERSION, '2.2.0');
+      assert.strictEqual(v.text(), '班级工具 · v2.2.0');
       const app = src('app.js');
       assert.ok(/require\('\.\/utils\/version\.js'\)/.test(app), 'app.js 应 require utils/version.js');
       assert.ok(/version:\s*version\.VERSION/.test(app), 'app.js globalData.version 应引用 version.VERSION');
@@ -762,9 +762,14 @@ function run(test) {
       expect.forEach(function (k) { assert.ok(k in defs, 'store DEF.fit 缺字段：' + k); });
       // 字段集合与网页端对照：网页仓库不在本仓库内，未检出时只校验本地字段集合
       if (fs.existsSync(WEB_INDEX)) {
-        const web = fs.readFileSync(WEB_INDEX, 'utf8');
-        const m = web.match(/var UD_FIT_KEYS=\[([^\]]*)\]/);
-        assert.ok(m, '网页端应有 UD_FIT_KEYS');
+        let web = fs.readFileSync(WEB_INDEX, 'utf8');
+        let m = web.match(/var UD_FIT_KEYS=\[([^\]]*)\]/);
+        if (!m) {
+          // 2026-11-30 网页拆分：常量移到 tools/src/app.js
+          const webJs = path.join(path.dirname(WEB_INDEX), 'src', 'app.js');
+          if (fs.existsSync(webJs)) { web = fs.readFileSync(webJs, 'utf8'); m = web.match(/var UD_FIT_KEYS=\[([^\]]*)\]/); }
+        }
+        assert.ok(m, '网页端应有 UD_FIT_KEYS（index.html 或 src/app.js）');
         const webKeys = m[1].split(',').map(function (s) { return s.replace(/["'\s]/g, ''); }).filter(Boolean);
         assert.deepStrictEqual(webKeys.slice().sort(), expect.slice().sort(), '两端 fit 字段集合必须一致（契约 §4）');
       } else {

@@ -26,6 +26,11 @@
   ],
   "subPackages": [
     {
+      "root": "pages/knowledge",
+      "name": "knowledge",
+      "pages": ["plaza", "read"]
+    },
+    {
       "root": "pages/ppt",
       "name": "ppt",
       "pages": [

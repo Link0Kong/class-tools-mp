@@ -1,0 +1,2 @@
+.studio{padding:28rpx 32rpx 84rpx;color:var(--md-on-surface);line-height:1.65;overflow-wrap:anywhere}
+.studio button{white-space:normal}

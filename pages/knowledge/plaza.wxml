@@ -1,0 +1,13 @@
+<page-meta page-style="{{themeStyle}}"></page-meta>
+<view class="studio {{themeClass}}">
+  <input class="search" placeholder="搜索标题、作者或正文" value="{{q}}" bindinput="search" confirm-type="search" aria-label="搜索知识文章"/>
+  <scroll-view scroll-x class="views"><button wx:for="{{views}}" wx:key="key" class="filter {{view===item.key?'selected':''}}" data-key="{{item.key}}" bindtap="choose">{{item.label}}</button></scroll-view>
+  <view wx:for="{{items}}" wx:key="id" id="knowledge-story-{{index}}" class="story" role="button" data-id="{{item.id}}" bindtap="open">
+    <view class="story-copy"><text class="title">{{item.title}}</text><text wx:if="{{item.summary}}" class="summary">{{item.summary}}</text>
+      <text class="meta">{{item.author}} {{item.category}}</text></view>
+    <image wx:if="{{covers['img_'+item.id]}}" class="cover" src="{{covers['img_'+item.id]}}" mode="aspectFit" aria-hidden="true"/>
+  </view>
+  <text wx:if="{{loading}}" class="hint">正在读取文章…</text>
+  <view wx:elif="{{error}}" class="hint">{{error}}<button bindtap="retry">重新加载</button></view>
+  <text wx:elif="{{!items.length}}" class="hint">没有找到文章</text>
+</view>

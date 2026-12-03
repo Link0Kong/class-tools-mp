@@ -1,0 +1,41 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const view=require('../pages/knowledge/model');
+const runtime=require('../pages/knowledge/vendor/runtime');
+const lessons=path.resolve(__dirname,'../../web/docs/knowledge-studio/lessons');
+const docs=fs.readdirSync(lessons).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(lessons,f),'utf8')));
+assert.equal(docs.length,6);
+for(const doc of docs) {
+  for(const block of view.flatten(doc.blocks)) {
+    const light=view.model(block),dark=view.model(block,true);
+    assert.equal(light.id,block.id);
+    assert.equal(light.kind,dark.kind);
+    if(block.type==='quiz') assert.ok(block.props.questions.every(q=>view.correct(q,q.answer)));
+    if(block.type==='math'){
+      assert.ok(light.formula.url.startsWith('data:image/svg+xml;'));assert.notEqual(light.formula.url,dark.formula.url);
+    }
+    if(['interactive','function','steps','code-trace','chart','data-table','animation','svg','markdown'].includes(block.type)) {
+      assert.notEqual(light.kind,'fallback',doc.title+' '+block.type);
+    }
+  }
+}
+assert.equal(view.model({id:'future',type:'svg',version:2,props:{},fallback:'静态说明'}).fallback,'静态说明');
+assert.ok(runtime.markdown('<div>正文</div>').includes('&lt;div&gt;'));
+assert.ok(!runtime.markdown('![图片](https://example.org/figure.png)').includes('example.org'));
+const parts=runtime.markdownParts([
+  '![第一个](asset:asset_a)', '', '![资源引用][a]', '', '[a]: asset:asset-b', '',
+  '`![示例](asset:code)`', '', '~~~md', '![示例](asset:fence)', '~~~', '',
+  '![外部](https://example.org/image.png)', '', '![错误路径](asset:scope/item)'
+].join('\n'));
+assert.deepEqual(parts.flatMap(part=>part.refs||[]),[{id:'asset_a',alt:'第一个'},{id:'asset-b',alt:'资源引用'}]);
+assert.ok(parts.some(part=>part.html.includes('外部')));
+assert.ok(!JSON.stringify(parts).includes('example.org'));
+const frac=runtime.math('\\frac{b}{2a}'), xml=decodeURIComponent(frac.url.split(',').slice(1).join(','));
+assert.ok(xml.includes('<line'));assert.ok(frac.h>30);
+const equation=docs.flatMap(d=>d.blocks).find(b=>b.type==='function');
+const before=view.model(equation);
+const after=view.lab(equation.props,{...before.values,a:-2});
+assert.notEqual(before.image,after.image);
+assert.notDeepEqual(before.outputs,after.outputs);
+console.log('PASS six KMD lessons, MathML adaptation, controls, quiz answers, compatibility and Markdown policies');
