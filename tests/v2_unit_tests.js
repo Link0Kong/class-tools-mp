@@ -132,6 +132,12 @@ function ctxOf(def, extra) {
 }
 const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 function src(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
+// mp-18（2026-11-30）：cloud.js 拆为 utils/cloud*.js 模块族，源码护栏改为拼接读取（断言意图不变）。
+function cloudFamilySrc() {
+  const dir = path.join(ROOT, 'utils');
+  return fs.readdirSync(dir).filter(function (f) { return /^cloud(-[a-z]+)?\.js$/.test(f); }).sort()
+    .map(function (f) { return fs.readFileSync(path.join(dir, f), 'utf8'); }).join('\n');
+}
 function walk(dir, out) {
   fs.readdirSync(dir).forEach(function (n) {
     const p = path.join(dir, n);
@@ -465,7 +471,7 @@ function run(test) {
       assert.notStrictEqual(a, b, 'hidden 变化必须改变签名（ts 不变）');
       assert.notStrictEqual(a, c, 'edited_at 变化必须改变签名（ts 不变）');
       assert.ok(a.indexOf('0') >= 0 && b.indexOf('1') >= 0, '签名应包含 hidden 位');
-      const js = src('utils/cloud.js');
+      const js = cloudFamilySrc();
       assert.ok(/select=id,ts,hidden,edited_at/.test(js), '轻量签名查询应 select hidden/edited_at');
       assert.ok(/_hidden\s*=\s*!!r\.hidden/.test(js) && /_override\s*=\s*ntParseOverride/.test(js), '整表解析应保留 hidden/override_json');
     });
@@ -858,11 +864,19 @@ function run(test) {
       global.getApp = prevGetApp;
     });
 
-    await test('需求16：hw/nt/index 页面 onShow / 下拉刷新 / onCloudSync 强制 marksPull(true)', function () {
+    await test('需求16/第二轮mp-04：hw 页 onShow 强制 marksPull(true)；index/nt 切页 onShow 走 30s TTL 门控；下拉刷新/回前台仍强制', function () {
       ['pages/hw/hw.js', 'pages/nt/nt.js', 'pages/index/index.js'].forEach(function (rel) {
         const s = src(rel);
-        assert.ok(/cloud\.marksPull\(true\)/.test(s), rel + ' 应强制拉一次 marks');
+        assert.ok(/cloud\.marksPull\(true\)/.test(s), rel + ' 应保留强制拉取路径');
       });
+      ['pages/nt/nt.js', 'pages/index/index.js'].forEach(function (rel) {
+        const s = src(rel);
+        assert.ok(/!cloud\.marksFresh\(30000\)/.test(s), rel + ' onShow 应做 marks 30s 新鲜度门控');
+        assert.ok(s.indexOf('marksFresh(30000)') < s.indexOf('cloud.marksPull(true)'), rel + ' 先判新鲜度再强拉');
+      });
+      const ntSrc = src('pages/nt/nt.js');
+      assert.ok(/cloud\.marksPull\(true\)/.test(ntSrc.slice(ntSrc.indexOf('onPullDownRefresh'), ntSrc.indexOf('onPullDownRefresh') + 260)),
+        'nt 下拉刷新应强制拉 marks');
       assert.ok(/marksSync\(\)/.test(src('pages/hw/hw.js')), 'hw 页应有 marksSync');
       assert.ok(/onCloudSync\(\) \{ this\.refresh\(\); this\.marksSync\(\); \}/.test(src('pages/hw/hw.js')), 'hw 页 onCloudSync 应刷新 marks');
       assert.ok(/cloud\.marksPull\(true\)/.test(src('app.js')), 'app.onShow 回到前台应强制拉 marks');
@@ -920,11 +934,11 @@ function run(test) {
           assert.ok(!pair[1].test(s), '源码出现违规能力「' + pair[0] + '」：' + f);
         });
       });
-      // 只允许：1) CloudBase 网关 2) 站点静态 tt.json 3) 通知内容里的业务链接（用户数据）
+      // 只允许：1) 班级后端正式域名 2) 站点静态 tt.json 3) 通知内容里的业务链接（用户数据）
       const cfg = src('utils/cloud-config.js');
       const urls = cfg.match(/https?:\/\/[^'"\s)]+/g) || [];
       urls.forEach(function (u) {
-        assert.ok(/tcloudbasegateway\.com|tool\.furina\.fun|ko-link\.cn/.test(u), '配置文件出现未授权域名：' + u);
+        assert.ok(/tool\.furina\.fun|ko-link\.cn/.test(u), '配置文件出现未授权域名：' + u);
       });
       // 小程序备案号（2026-11-12 用户提供）：唯一来源 + 我的页底部展示 + 点击复制
       assert.ok(/闽ICP备2026042939号/.test(src('utils/compliance.js')), '备案号唯一来源缺失');

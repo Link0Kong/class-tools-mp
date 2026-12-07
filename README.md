@@ -2,7 +2,7 @@
 
 面向高校班级的微信小程序：身份核验之后，把抽签、分组、课表、作业、通知、名单、点名等班级事务放到一个入口里。
 
-![version](https://img.shields.io/badge/version-2.1.3-blue)
+![version](https://img.shields.io/badge/version-2.1.4-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![platform](https://img.shields.io/badge/platform-%E5%BE%AE%E4%BF%A1%E5%B0%8F%E7%A8%8B%E5%BA%8F-07C160)
 
@@ -35,7 +35,7 @@
 ## 在线体验与发布
 
 - 线上入口：微信搜索小程序「班级工具」（以微信公众平台实际发布版本为准）。
-- 2.2.0 候选版本增加知识工坊。正式版本与审核状态以微信公众平台「版本管理」为准。
+- 源码版本号已升到 2.2.0（待上传微信开发版 / 送审）；线上以微信公众平台实际发布版本为准。
 - 网站：<https://tool.furina.fun>（网站备案号 **闽ICP备2026042939号-2**，工信部查询 <https://beian.miit.gov.cn/>）。
 - 小程序需要在[微信公众平台](https://mp.weixin.qq.com/)上传代码、提交审核并发布。
 - **本仓库只包含源码**，不包含已构建的发布包；体验版 / 正式版由开发者工具上传后生成。
@@ -65,7 +65,7 @@
 | 类型 | 域名 | 用途 |
 | --- | --- | --- |
 | request 合法域名 | `https://tool.furina.fun` | 全部业务请求：REST（`/v1/rdb/rest/`，2026-11-28 起生产）、任务 AI（`/task-ai/suggest`）、文件传输 / 大屏互联（`/drop`）、课表兜底（`/tt.json`）、PPT 媒体缓存（`/pptfiles`） |
-| request 合法域名 | `https://tool-d4gosudok46e0e081.api.tcloudbasegateway.com` | **仅旧版客户端 / 回滚**需要；2.1.3 起不再请求，CloudBase 2026-12-10 到期后可移除 |
+| request 合法域名 | `https://tool-d4gosudok46e0e081.api.tcloudbasegateway.com` | **仅未升级旧版客户端**需要；2.1.3 起不再请求，CloudBase 2026-12-10 到期后可从微信后台移除 |
 | downloadFile 合法域名 | `https://tool.furina.fun` | drop 文件下载、`/pptfiles` 媒体（图片 / 视频 / 缩略图） |
 | downloadFile 合法域名 | `https://tool-furina-fun.oss-cn-hongkong.aliyuncs.com` | 仅在 `pptEcs.enabled=false` 或非 `/ppt/**` 直链回退 OSS 香港默认域名时需要；香港默认域名能否通过微信校验未查证，发布前用真机正式版验一张图 + 一段视频 |
 
@@ -88,7 +88,7 @@ ai/                            微信「小程序 AI」原子接口（独立分�
 ## 技术栈
 
 - 原生 WXML / WXSS / JavaScript（CommonJS），无前端框架、无构建依赖
-- 阿里云 ECS 自建 **PostgreSQL 18 + PostgREST 13**（`https://tool.furina.fun/v1/rdb/rest/`）作为数据与身份后端（2026-11-28 起）；腾讯云 CloudBase 仅保留到 2026-12-10 到期前供旧版/回滚
+- 阿里云 ECS 自建 **PostgreSQL 18 + PostgREST 13**（`https://tool.furina.fun/v1/rdb/rest/`）作为数据与身份后端（2026-11-28 起）；2026-11-30 起 CloudBase 回滚档已移除，仅未升级旧版客户端仍直连，2026-12-10 到期后失效
 - 微信云开发（云函数 `notify`）只承担订阅消息的 openid 获取与发送，数据读写走 ECS
 - 自建 ECS（`https://tool.furina.fun`）承载文件传输 / 大屏互联、PPT 媒体缓存与抽签核验页
 - 订阅消息云函数（Node.js）；`cloudfunctions/notify/` 改动不会随小程序包发布，需在微信开发者工具右键「上传并部署」。其 REST 默认地址已在 2026-11-28 改为 ECS 自建（`rest-config.js`），也可用云函数环境变量 `NOTIFY_REST_BASE` 覆盖。

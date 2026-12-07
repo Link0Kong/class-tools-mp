@@ -5,6 +5,7 @@
 - 从工具目录进入知识广场，搜索、阅读、收藏和分享已发布文章，体验函数实验、知识测验和分步演示。
 - 私有封面与文章插图随班级和文章权限加载；不兼容组件显示作者提供的说明。
 
+
 ## 2026-11-30 · 移除 CloudBase 回滚档（源码就绪；未上传发布）
 
 - `utils/cloud-config.js` 删除 `cloudbase` 档，只保留 `selfhosted`（`https://tool.furina.fun/v1/rdb/rest/`）；

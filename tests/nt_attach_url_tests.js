@@ -568,8 +568,12 @@ function run(outerTest) {
       await T('附件URL：静态接线（wxml 入口不变、双分支都在、不写死域名、版本号为 2.2.0）', function () {
         const wxml = src('pages/nt/nt.wxml');
         const js = src('pages/nt/nt.js');
-        // 图片仍是 <image src="{{im.path}}">（URL 形态由 ensureImgs 直接给 https 地址）
-        assert.ok(/<image class="nt-img" src="\{\{im\.path\}\}" mode="aspectFill"><\/image>/.test(wxml), '图片入口不变');
+        // 图片仍是 <image src="{{im.path}}">（URL 形态由 ensureImgs 直接给 https 地址）；
+        // 第二轮 mp-16：追加 lazy-load + binderror 失败兜底，占位块与图片同尺寸（布局不变）
+        assert.ok(/<image wx:if="\{\{!im\.failed\}\}" class="nt-img" src="\{\{im\.path\}\}" mode="aspectFill" lazy-load binderror="imgError"/.test(wxml), '图片入口不变（lazy-load + 失败兜底）');
+        assert.ok(/<view wx:else class="nt-img nt-img--fail">图片加载失败<\/view>/.test(wxml), '图片失败占位块');
+        assert.ok(/imgError\(e\)/.test(js) && /patchCard\(gid, \{ imgs: imgs\.slice\(\) \}\)/.test(js), 'imgError 降级接线');
+        assert.ok(/\.nt-img--fail\s*\{/.test(src('pages/nt/nt.wxss')), '失败占位样式（同尺寸、不改布局）');
         assert.ok(/catchtap="fileTap"/.test(wxml), '附件行点击入口不变');
         assert.ok(/catchtap="previewFile"/.test(wxml) && /catchtap="downloadFile"/.test(wxml), '预览/下载按钮不变');
         // 双形态分支：data URI 分支保留；http(s) 分支走 downloadFile
@@ -587,7 +591,7 @@ function run(outerTest) {
           'nt.js 代码不得写死附件域名（注释例外）');
         assert.ok(!codeLines.some(function (line) { return /tool-furina-fun\.oss/.test(line); }),
           'nt.js 不得写死 OSS 域名');
-        // 版本号未改、不重新上传发布
+        // 版本号不变才说明这次只改了附件分支、没有顺带发版
         const ver = R('utils/version.js');
         assert.strictEqual(ver.VERSION, '2.2.0', '版本号为 2.2.0');
       });

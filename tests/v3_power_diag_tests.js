@@ -116,6 +116,12 @@ const waitFor = async function (fn, timeout) {
 };
 
 function src(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
+// mp-18（2026-11-30）：cloud.js 拆为 utils/cloud*.js 模块族，源码护栏改为拼接读取（断言意图不变）。
+function cloudFamilySrc() {
+  var dir = path.join(ROOT, 'utils');
+  return fs.readdirSync(dir).filter(function (f) { return /^cloud(-[a-z]+)?\.js$/.test(f); }).sort()
+    .map(function (f) { return fs.readFileSync(path.join(dir, f), 'utf8'); }).join('\n');
+}
 
 // 电费 mock 数据（与网站 power_check.py 样例一致）
 const PW_ROWS = {
@@ -826,7 +832,7 @@ function run(test) {
       const pit = pcard && pcard.items.filter(function (x) { return x.kind === 'file'; })[0];
       assert.ok(pit && pit.pending === true && pit.archiveOk === false, '普通 file 仍待获取');
       // 数据链：full fetch 查 select=*（含 body/archive），lite 仅签名；展开依赖 ntAutoPull 全量缓存
-      const cloudSrc = src('utils/cloud.js');
+      const cloudSrc = cloudFamilySrc();
       assert.ok(/var NT_FULL_Q = 'select=\*/.test(cloudSrc), 'NT_FULL_Q 含 select=*（body）');
       assert.ok(/'select=id,ts,hidden,edited_at/.test(cloudSrc), 'NT_LITE_Q 仅签名字段');
       assert.ok(/function ntFullFetch/.test(cloudSrc) && /function ntAutoPull/.test(cloudSrc), 'full fetch 链路存在');
@@ -4087,7 +4093,7 @@ function run(test) {
       assert.ok(/zq_power_low_/.test(pwPageSrc) && /writeLowFallback/.test(pwPageSrc) && /chooseLow/.test(pwPageSrc), 'v5 本机 low 兜底 + 面板事件');
       assert.ok(/d\.power = \{ sel: .*?at: Date\.now\(\), low: v \}/.test(pwPageSrc), 'setLow 更新 at+low 触发 UD 推送');
       assert.ok(/power\.estimate/.test(pwPageSrc) && /power\.lowText\(row, est\)/.test(pwPageSrc), '页面用 estimate 渲染估算/低电条');
-      const cloudSrc = src('utils/cloud.js');
+      const cloudSrc = cloudFamilySrc();
       assert.ok(/udNormLow/.test(cloudSrc) && /UD_POWER_LOWS/.test(cloudSrc), 'cloud 低电阈值归一/档位');
       assert.ok(/low: udNormLow\(d\.power && d\.power\.low\)/.test(cloudSrc) && /low: udNormLow\(j\.power\.low\)/.test(cloudSrc), 'UD sections/apply 带 power.low');
       const privacySrc = src('utils/privacy.js');
@@ -4120,7 +4126,7 @@ function run(test) {
       assert.ok(/pw-xaxis/.test(pwWxmlSrc) && /pw-xlab/.test(pwWxmlSrc) && /trend\.xTicks/.test(pwWxmlSrc), 'x 轴刻度');
       assert.ok(/RANGES = \[/.test(pwJsSrc) && /rangeMeta/.test(pwJsSrc) && /deriveRange/.test(pwJsSrc) && /xTicks/.test(pwJsSrc), 'RANGES/deriveRange/xTicks 纯函数');
       assert.ok(/zq_power_range_v1/.test(pwPageSrc) && /powerHistCached/.test(pwPageSrc) && /pickRange/.test(pwPageSrc), '区间本机记忆 + 缓存命中不请求');
-      assert.ok(/POWER_HIST_TTL = 5 \* 60 \* 1000/.test(src('utils/cloud.js')), 'history 每区间 5 分钟缓存');
+      assert.ok(/POWER_HIST_TTL = 5 \* 60 \* 1000/.test(cloudFamilySrc()), 'history 每区间 5 分钟缓存');
       assert.ok(!/zq_power_range|range.*SECTION_KEYS/.test(src('utils/privacy.js')), '区间不进 UD 同步');
       // v6（task-28）：删除横滑，绘图区铺满；固定 y 轴 + 点击/拖动游标
       assert.ok(!/scroll-view|scroll-x|bindscroll|scroll-left|pw-plot-scroll/.test(pwWxmlSrc), '趋势不再有 scroll-view/scroll 绑定');
@@ -4141,13 +4147,13 @@ function run(test) {
       assert.ok(/wb-power/.test(idxWxml) && /powerCard\.has/.test(idxWxml) && /bindtap="goPower"/.test(idxWxml), '工作台电费卡 WXML（未选择引导 / 已选择电量 / 点击进电费页）');
       assert.ok(/loadPowerCard/.test(idxJs) && /cloud\.powerCached/.test(idxJs) && /goPower\(\) \{ wx\.navigateTo\(\{ url: '\/pages\/power\/power' \}\)/.test(idxJs), '工作台卡片加载/缓存/跳转');
       assert.ok(/wb-power/.test(src('pages/index/index.wxss')), '工作台电费卡样式');
-      assert.ok(/udFlush: udFlush/.test(src('utils/cloud.js')) && /function udFlush/.test(src('utils/cloud.js')), 'UD 立即冲刷 API');
+      assert.ok(/udFlush: udFlush/.test(cloudFamilySrc()) && /function udFlush/.test(cloudFamilySrc()), 'UD 立即冲刷 API');
       assert.ok(/(?:cloud|cloudMod\(\))\.udFlush\(\)/.test(src('app.js')), '小程序 onHide 冲刷待推送（选完马上退出）');
-      assert.ok(/if \(!c \&\& view\.power\.at\) view\.at\.power/.test(src('utils/cloud.js')), '无基线时 power 用本机时间戳参与合并');
-      assert.ok(/return String\(\(d\.power && d\.power\.sel\) \|\| ''\) \? \['power'\] : \[\]/.test(src('utils/cloud.js')), '无基线且已有本机选择 → power 脏检测可触发推送');
+      assert.ok(/if \(!c \&\& view\.power\.at\) view\.at\.power/.test(cloudFamilySrc()), '无基线时 power 用本机时间戳参与合并');
+      assert.ok(/return String\(\(d\.power && d\.power\.sel\) \|\| ''\) \? \['power'\] : \[\]/.test(cloudFamilySrc()), '无基线且已有本机选择 → power 脏检测可触发推送');
       assert.ok(/allowFallback = !base \|\| !base\.power \|\| base\.power\.sel === undefined/.test(pwPageSrc), '兜底键只在无 UD 基线时补位（云端权威清空不复活）');
       assert.ok(/writeLowFallback/.test(pwPageSrc) && /readLowFallback/.test(pwPageSrc), 'low 兜底键读写');
-      assert.ok(/powerCached: powerCached/.test(src('utils/cloud.js')), 'power 2min 行缓存供工作台复用');
+      assert.ok(/powerCached: powerCached/.test(cloudFamilySrc()), 'power 2min 行缓存供工作台复用');
       // 用户第 9 条：24h 变化 ≤2 → 慢更新徽标 + 估算 tile「参考」
       assert.ok(/function slowUpdate/.test(pwJsSrc) && /SLOW_DIFF = 0\.005/.test(pwJsSrc), 'slowUpdate 纯函数（|dq|>0.005）');
       assert.ok(/pw-slow/.test(pwWxmlSrc) && /trend\.slowText/.test(pwWxmlSrc) && /pw-tile-ref/.test(pwWxmlSrc), '慢更新徽标 + tile 参考标记 WXML');

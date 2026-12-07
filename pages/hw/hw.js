@@ -38,12 +38,49 @@ function readBase64(path) {
     wx.getFileSystemManager().readFile({ filePath: path, encoding: 'base64', success: function (r) { resolve(r.data); }, fail: reject });
   });
 }
-function writeTemp(a) {
-  return new Promise(function (resolve, reject) {
-    const ext = extOf(a.n) || 'bin';
-    const path = wx.env.USER_DATA_PATH + '/att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + ext;
-    wx.getFileSystemManager().writeFile({ filePath: path, data: a.d, encoding: 'base64', success: function () { resolve(path); }, fail: reject });
+// 2026-11-30 性能（审计 mp-08）：附件 base64 不再进 setData / 视图层。
+//   · 列表只渲染 {n,t,s,img,sizeText} 元数据；图片缩略图在首帧 setData 之后异步落成本地临时文件，
+//     再用 setData 路径补 src（每附件一次小字段更新，体积 KB 级）；
+//   · 原始 base64 保留在页面内存（this._attRaw / this._attachRaw）供预览/下载/重新发布；
+//   · 文件名按内容签名确定，重复进入页面覆盖同一临时文件，避免临时目录累积。
+const ATT_FILES = {};   // 内容签名 -> 本地临时路径（模块级：同一次运行内跨页面复用）
+let ATT_FILES_N = 0;
+function attSig(a) {
+  const d = String((a && a.d) || '');
+  return String((a && a.n) || '') + ':' + d.length + ':' + d.slice(0, 32) + ':' + d.slice(-16);
+}
+function hashStr(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+function canLocalFile() {
+  try { return !!(wx.getFileSystemManager && wx.env && wx.env.USER_DATA_PATH); } catch (e) { return false; }
+}
+// data URI → 本地临时文件（按签名缓存；失败返回 null，不抛异常）
+function attFile(a) {
+  return new Promise(function (resolve) {
+    if (!a || !a.d || !canLocalFile()) { resolve(null); return; }
+    const key = attSig(a);
+    if (ATT_FILES[key]) { resolve(ATT_FILES[key]); return; }
+    const ext = extOf(a.n) || (a.img ? 'jpg' : 'bin');
+    const path = wx.env.USER_DATA_PATH + '/att_' + hashStr(key) + '.' + ext;
+    wx.getFileSystemManager().writeFile({ filePath: path, data: a.d, encoding: 'base64',
+      success: function () {
+        if (ATT_FILES_N > 80) { Object.keys(ATT_FILES).forEach(function (k) { delete ATT_FILES[k]; }); ATT_FILES_N = 0; }
+        ATT_FILES[key] = path; ATT_FILES_N++;
+        resolve(path);
+      },
+      fail: function () { resolve(null); } });
   });
+}
+// 附件元数据（可安全进 setData：不含 base64）
+function attMeta(a) {
+  return { n: a.n, t: a.t, s: a.s, img: a.img, sizeText: a.sizeText };
+}
+function attKeyOf(h) { return String((h && h.id) || ('ts' + ((h && h.ts) || 0))); }
+function writeTemp(a) {
+  return attFile(a);
 }
 function compressImage(path, quality) {
   return new Promise(function (resolve) {
@@ -115,7 +152,7 @@ Page(shareflow.install({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this.applyAgentHandoff();
     if (this._first) {
       this._first = false;
@@ -142,7 +179,9 @@ Page(shareflow.install({
   onHide() {
     scrollmem.save(this); if (this._t) { clearTimeout(this._t); this._t = null; } },
   onUnload() {
-    scrollmem.save(this); if (this._t) { clearTimeout(this._t); this._t = null; } },
+    scrollmem.save(this); if (this._t) { clearTimeout(this._t); this._t = null; }
+    // 审计 mp-08：页面销毁时释放附件 base64 内存（本地临时文件缓存保留，重复进入会覆盖同一路径）
+    this._attRaw = null; this._attachRaw = null; this._attachPaths = null; },
   onPullDownRefresh() {
     this.refresh();
     this.cloudSync(true);
@@ -154,7 +193,7 @@ Page(shareflow.install({
   // 拿到最新的「已完成」状态后立即重绘列表；离线时静默保留本机状态。
   marksSync() {
     if (!identity.has() || !cloud.isEnabled()) return;
-    cloud.marksPull(true).then(() => { try { store.reload(); } catch (e) { /* ignore */ } this.refresh(); })
+    cloud.marksPull(true).then(() => { try { store.reloadSoft(); } catch (e) { /* ignore */ } this.refresh(); })
       .catch(function () { /* 离线保留本机状态 */ });
   },
 
@@ -212,6 +251,7 @@ Page(shareflow.install({
       const all = (d.homework || []).slice();
       const available = new Set(task.pendingHomework(d));
       const open = [], done = [];
+      const rawAtt = {};                     // 审计 mp-08：base64 只留在内存，不进 setData
       let hiddenN = 0;
       all.forEach(function (h, sourceIndex) {
         if (isHidden(d, h)) { hiddenN += 1; return; }
@@ -221,13 +261,18 @@ Page(shareflow.install({
         item.tagCls = TAG[item.dueInfo.cls] || 'muted';
         item.canDelete = cloud.canDelete(h);
         item.actions = [{ id: 'del', label: item.canDelete ? '删除' : '隐藏', type: 'error' }];
-        item.atts = parseAtt(h.attachments); item.attCount = item.atts.length;
+        const raw = parseAtt(h.attachments);
+        rawAtt[attKeyOf(item)] = raw;
+        item.atts = raw.map(attMeta); item.attCount = raw.length;
+        // 审计 mp-08：原始 attachments JSON 串同样含 base64，视图层用不到，必须一并移出 setData。
+        delete item.attachments;
         item.dateText = h.date ? (h.date + (h.time ? ' ' + h.time : ' 00:00')) : '';
         const rk = h.id || ('ts' + h.ts);
         const rm = (d.hwRemind || {})[rk];
         item.remindText = rm && rm.fireAt && rm.fireAt > Date.now() ? (rm.label || '已设置') : '';
         (item.done ? done : open).push(item);
       });
+      this._attRaw = rawAtt;
       open.sort(function (a, b) {
         const x = dueOf(a), y = dueOf(b);
         if (x == null && y == null) return 0;
@@ -247,11 +292,52 @@ Page(shareflow.install({
           { id: 'open', label: '未完成 ' + open.length },
           { id: 'done', label: '已完成 ' + done.length }
         ]
-      }, () => { this._scrollToFocus(this._hoId); });
-      this.refreshShareMenu();
+      }, () => {
+        this._scrollToFocus(this._hoId);
+        this._hydrateListThumbs();
+      });
     } catch (e) {
       this.setData({ state: 'error', errorText: '读取作业失败：' + ((e && e.message) || e) });
     }
+  },
+
+  // 审计 mp-08：首帧之后把图片附件的 data URI 落成本地临时文件，再按条补 atts[].src。
+  // 只在真机/开发者工具（有 FileSystemManager）执行；Node 单测无 FS 时保持元数据视图。
+  _hydrateListThumbs() {
+    if (!canLocalFile() || !this._attRaw) return;
+    const self = this;
+    const gen = (this._attGen = (this._attGen || 0) + 1);
+    const jobs = [];        // [{list, key, index, att}]
+    ['open', 'done'].forEach(function (list) {
+      (self.data[list] || []).forEach(function (it, i) {
+        const raw = self._attRaw[attKeyOf(it)] || [];
+        (it.atts || []).forEach(function (a, j) {
+          if (!a.img || a.src) return;
+          if (!raw[j] || !raw[j].d) return;
+          jobs.push({ list: list, key: attKeyOf(it), index: i, j: j, att: raw[j] });
+        });
+      });
+    });
+    if (!jobs.length) return;
+    Promise.all(jobs.map(function (jb) {
+      return attFile(jb.att).then(function (p) { return p ? { jb: jb, path: p } : null; }, function () { return null; });
+    })).then(function (res) {
+      if (self._attGen !== gen || !self._attRaw) return;      // 列表已刷新：交给下一次 hydrate
+      const patch = {};
+      res.filter(Boolean).forEach(function (r) {
+        // 用 key 重新定位（排序/同步可能改变下标），找不到就跳过
+        const list = r.jb.list;
+        const arr = self.data[list] || [];
+        let idx = -1;
+        for (let i = 0; i < arr.length; i++) { if (attKeyOf(arr[i]) === r.jb.key) { idx = i; break; } }
+        if (idx < 0) return;
+        const atts = (arr[idx].atts || []).map(function (a, j) {
+          return (j === r.jb.j && !a.src) ? Object.assign({}, a, { src: r.path }) : a;
+        });
+        patch[list + '[' + idx + '].atts'] = atts;
+      });
+      if (Object.keys(patch).length) self.setData(patch);
+    });
   },
 
   // —— v3：顶栏收缩 + 分段过滤 ——
@@ -269,9 +355,10 @@ Page(shareflow.install({
   setTab(e) { this.setData({ tab: e.currentTarget.dataset.v }); },
 
   openSheet() {
+    this._attachRaw = [];              // 审计 mp-08：草稿附件 base64 只留内存，不进 setData
     this.setData({ sheet: true, form: emptyForm(), attachList: [], attachCount: 0, nextClass: null, today: util.todayStr() });
   },
-  closeSheet() { this.setData({ sheet: false }); },
+  closeSheet() { this._attachRaw = []; this.setData({ sheet: false }); },
   noop() { /* 遮罩 catchtouchmove */ },
   onInput(e) {
     const k = e.currentTarget.dataset.k;
@@ -359,7 +446,7 @@ Page(shareflow.install({
       date: f.date || '',
       time: f.date ? (f.time || '') : '',
       author: String(f.author || '').trim() || this.nickOf(),
-      attachments: this.data.attachList.length ? JSON.stringify(this.data.attachList) : '',
+      attachments: (this._attachRaw && this._attachRaw.length) ? JSON.stringify(this._attachRaw) : '',
       done: false,
       ts: Date.now()
     };
@@ -416,42 +503,55 @@ Page(shareflow.install({
     if (!ok.length) return;
     Promise.all(ok.map((f) => {
       const prep = f.image ? compressImage(f.path, 70) : Promise.resolve(f.path);
-      return prep.then((path) => readBase64(path)).then((d) => {
-        if (d.length <= ATT_STORE) return d;
+      return prep.then((path) => readBase64(path).then((d) => ({ d: d, path: path }))).then((got) => {
+        if (got.d.length <= ATT_STORE) return got;
         if (!f.image) return null;
-        return compressImage(f.path, 40).then((p2) => readBase64(p2)).then((d2) => d2.length <= ATT_STORE ? d2 : null);
-      }).then((d) => {
-        if (!d) return null;
+        return compressImage(f.path, 40).then((p2) => readBase64(p2).then((d2) => ({ d: d2, path: p2 })));
+      }).then((got) => {
+        if (!got || !got.d || got.d.length > ATT_STORE) return null;
         const t = f.image ? 'image/jpeg' : mimeOf(f.name);
         const n = f.image ? f.name.replace(/\.[^.]+$/, '') + '.jpg' : f.name;
-        return { n: n, t: t, s: Math.round(d.length * 0.75), d: d, img: f.image, sizeText: fmtSize(Math.round(d.length * 0.75)) };
+        return {
+          raw: { n: n, t: t, s: Math.round(got.d.length * 0.75), d: got.d, img: f.image, sizeText: fmtSize(Math.round(got.d.length * 0.75)) },
+          path: f.image ? got.path : ''
+        };
       });
     })).then((arr) => {
-      const list = arr.filter(Boolean);
-      if (!list.length) { util.toast('附件太大，压缩后仍超过限制'); return; }
-      const used = this.data.attachList.reduce(function (n, a) { return n + String(a.d || '').length; }, 0);
-      const add = list.reduce(function (n, a) { return n + a.d.length; }, 0);
+      const added = arr.filter(Boolean);
+      if (!added.length) { util.toast('附件太大，压缩后仍超过限制'); return; }
+      // 审计 mp-08：base64 只放内存（_attachRaw），setData 只下发展示元数据 + 本地预览路径。
+      const used = (this._attachRaw || []).reduce(function (n, a) { return n + String(a.d || '').length; }, 0);
+      const add = added.reduce(function (n, x) { return n + x.raw.d.length; }, 0);
       if (used + add > 4.2 * 1024 * 1024) { util.toast('附件总大小过大，请减少一个'); return; }
-      const next = this.data.attachList.concat(list).slice(0, ATT_N);
+      this._attachRaw = (this._attachRaw || []).concat(added.map(function (x) { return x.raw; })).slice(0, ATT_N);
+      this._attachPaths = (this._attachPaths || []).concat(added.map(function (x) { return x.path; })).slice(0, ATT_N);
+      const next = this._attachRaw.map((a, i) => Object.assign(attMeta(a), { path: (this._attachPaths || [])[i] || '' }));
       this.setData({ attachList: next, attachCount: next.length });
     }).catch(() => util.toast('读取附件失败'));
   },
   removeFile(e) {
     const i = +e.currentTarget.dataset.i;
-    const arr = this.data.attachList.slice();
-    arr.splice(i, 1);
-    this.setData({ attachList: arr, attachCount: arr.length });
+    if (this._attachRaw) this._attachRaw.splice(i, 1);
+    if (this._attachPaths) this._attachPaths.splice(i, 1);
+    const next = (this._attachRaw || []).map((a, k) => Object.assign(attMeta(a), { path: (this._attachPaths || [])[k] || '' }));
+    this.setData({ attachList: next, attachCount: next.length });
   },
   previewAtt(e) {
     const ds = e.currentTarget.dataset;
     const list = ds.list, i = +ds.i, j = +ds.j;
     let a = null;
-    if (list === 'files') a = this.data.attachList[j];
-    else { const it = this.data[list] && this.data[list][i]; a = it && it.atts && it.atts[j]; }
-    if (!a) return;
+    if (list === 'files') {
+      a = (this._attachRaw && this._attachRaw[j]) || this.data.attachList[j];
+    } else {
+      const it = this.data[list] && this.data[list][i];
+      const raw = (this._attRaw && it && this._attRaw[attKeyOf(it)]) || [];
+      a = raw[j] || (it && it.atts && it.atts[j]);
+    }
+    if (!a || !a.d) { util.toast('附件内容已释放，请刷新后重试'); return; }
     wx.showLoading({ title: '打开中', mask: true });
     writeTemp(a).then((path) => {
       wx.hideLoading();
+      if (!path) { util.toast('打开失败'); return; }
       if (a.img) wx.previewImage({ urls: [path], current: path });
       else wx.openDocument({
         filePath: path, showMenu: true,
