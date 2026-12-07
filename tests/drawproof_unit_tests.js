@@ -116,6 +116,12 @@ function purge() {
 }
 function R(rel) { return require(path.join(ROOT, rel)); }
 function src(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
+// mp-18（2026-11-30）：cloud.js 拆为 utils/cloud*.js 模块族，源码护栏改为拼接读取（断言意图不变）。
+function cloudFamilySrc() {
+  const dir = path.join(ROOT, 'utils');
+  return fs.readdirSync(dir).filter((f) => /^cloud(-[a-z]+)?\.js$/.test(f)).sort()
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+}
 function loadPageDef(rel) {
   let def = null;
   global.Page = function (d) { def = d; };
@@ -1013,7 +1019,7 @@ async function run(test) {
     assert.strictEqual(applied, true);
     const st = R('utils/store.js').get();
     assert.strictEqual(st.draw.names, '1 甲', 'udApply 应用 draw.names 回 store');
-    const cloudSrc = src('utils/cloud.js');
+    const cloudSrc = cloudFamilySrc();
     assert.ok(cloudSrc.indexOf('rpcCall: rpcCall') >= 0, 'cloud.js 导出统一 RPC 通道（drawproof 复用，不新增请求来源）');
     assert.ok(cloudSrc.indexOf('view.draw = {') >= 0 && cloudSrc.indexOf('names: String(dr.names') >= 0);
   });

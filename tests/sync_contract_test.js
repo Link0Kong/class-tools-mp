@@ -21,6 +21,12 @@ const assert = require('assert');
 
 const ROOT = require('path').resolve(__dirname, '..').replace(/\\/g, '/');
 const FIX = path.join(__dirname, '_sync_fixtures');
+// mp-18（2026-11-30）：cloud.js 拆为 utils/cloud*.js 模块族，源码护栏改为拼接读取（断言意图不变）。
+function cloudFamilySrc() {
+  const dir = path.join(ROOT, 'utils');
+  return fs.readdirSync(dir).filter((f) => /^cloud(-[a-z]+)?\.js$/.test(f)).sort()
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+}
 const results = [];
 let passN = 0, failN = 0;
 
@@ -1169,9 +1175,14 @@ function loadPage(rel) {
       : path.join(ROOT, '..', 'web', 'tools', 'index.html');
     let webKeys = ['sex', 'grade'];
     if (fs.existsSync(webHtml)) {
-      const web2 = fs.readFileSync(webHtml, 'utf8');
-      const wm = web2.match(/var UD_FIT_KEYS=\[([^\]]*)\]/);
-      assert.ok(wm, '网页端应有 UD_FIT_KEYS');
+      let web2 = fs.readFileSync(webHtml, 'utf8');
+      let wm = web2.match(/var UD_FIT_KEYS=\[([^\]]*)\]/);
+      if (!wm) {
+        // 2026-11-30 网页拆分：UD_FIT_KEYS 移到 tools/src/app.js（构建后进 assets/app-*.js）
+        const webJs = path.join(path.dirname(webHtml), 'src', 'app.js');
+        if (fs.existsSync(webJs)) { web2 = fs.readFileSync(webJs, 'utf8'); wm = web2.match(/var UD_FIT_KEYS=\[([^\]]*)\]/); }
+      }
+      assert.ok(wm, '网页端应有 UD_FIT_KEYS（index.html 或 src/app.js）');
       webKeys = wm[1].split(',').map((s) => s.replace(/["'\s]/g, '')).filter(Boolean);
       assert.deepStrictEqual(Object.keys(blob.fit).sort(), webKeys.slice().sort(), 'push blob fit 字段集合应与网页 UD_FIT_KEYS 一致');
     } else {
@@ -1238,15 +1249,26 @@ function loadPage(rel) {
     cloud.udStop();
   });
 
-  await test('需求16：hw/nt/index 页面 onShow/下拉刷新/onCloudSync 强制 marksPull(true)；app.onShow 回前台强制拉', () => {
+  await test('需求16/第二轮mp-04：hw 页 onShow 强制 marksPull(true)；index/nt 切页 onShow 走 30s TTL 门控；下拉刷新/回前台仍强制', () => {
     ['pages/hw/hw.js', 'pages/nt/nt.js', 'pages/index/index.js'].forEach((rel) => {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      assert.ok(/cloud\.marksPull\(true\)/.test(src), rel + ' 应强制拉一次 marks');
+      assert.ok(/cloud\.marksPull\(true\)/.test(src), rel + ' 应保留强制拉取路径');
     });
+    // 第二轮 mp-04：index/nt 的 onShow 先判 marksFresh(30000) 再决定是否强拉（切 tab 不再每次 1 个 GET）
+    ['pages/nt/nt.js', 'pages/index/index.js'].forEach((rel) => {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(/!cloud\.marksFresh\(30000\)/.test(src), rel + ' onShow 应做 marks 30s 新鲜度门控');
+      assert.ok(src.indexOf('marksFresh(30000)') < src.indexOf('cloud.marksPull(true)'),
+        rel + ' 应先判新鲜度再强拉');
+    });
+    // 手动刷新时机保留：nt 页下拉刷新无条件强拉
+    const ntSrc = fs.readFileSync(path.join(ROOT, 'pages/nt/nt.js'), 'utf8');
+    const pd = ntSrc.slice(ntSrc.indexOf('onPullDownRefresh'), ntSrc.indexOf('onPullDownRefresh') + 260);
+    assert.ok(/cloud\.marksPull\(true\)/.test(pd), 'nt 下拉刷新应强制拉 marks');
     const app = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
     assert.ok(/cloud\.marksPull\(true\)/.test(app), 'app.onShow（回到前台）应强制拉 marks');
     // 写入失败保留待补发（cloud.setMark → pushPending），恢复后 cloudPull 内 flushPending
-    const cloudSrc = fs.readFileSync(path.join(ROOT, 'utils/cloud.js'), 'utf8');
+    const cloudSrc = cloudFamilySrc();
     assert.ok(/function flushPending/.test(cloudSrc) && /flushPending\(\);/.test(cloudSrc), 'cloudPull 应调用 flushPending 补发');
   });
 

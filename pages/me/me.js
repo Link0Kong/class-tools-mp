@@ -62,7 +62,7 @@ Page({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     // 外观偏好只存本机：回到本页时按最新值重绘选中态（例如从系统深色切回、或清缓存后）
     this.setData({ appearanceMode: appearance.getMode() });
     this.applyAgentHandoff();

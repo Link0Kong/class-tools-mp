@@ -5,6 +5,21 @@
 - 从工具目录进入知识广场，搜索、阅读、收藏和分享已发布文章，体验函数实验、知识测验和分步演示。
 - 私有封面与文章插图随班级和文章权限加载；不兼容组件显示作者提供的说明。
 
+## 2026-11-30 · 移除 CloudBase 回滚档（源码就绪；未上传发布）
+
+- `utils/cloud-config.js` 删除 `cloudbase` 档，只保留 `selfhosted`（`https://tool.furina.fun/v1/rdb/rest/`）；
+  未知档位回退 selfhosted，不再有 CloudBase 自动回退。
+- `utils/cloud-core.js` 默认档位改 `selfhosted`；注释与 `utils/power.js` 的 CloudBase 说明同步更新。
+- `tests/net_layer_tests.js` N1 改为「只保留 selfhosted」并断言 `restProfiles.cloudbase === undefined`；
+  `tests/v2_unit_tests.js` 允许域名去掉 CloudBase。`node tests/unit.js` **621 passed / 0 failed**。
+- 未升级旧版客户端仍直连 CloudBase，2026-12-10 到期后失效；新版发布后不再请求该网关。
+
+## 2.1.4（2026-11-29，源码就绪；未上传发布）
+
+- 版本号升至 2.1.4（`utils/version.js` 唯一来源，`RELEASED_AT` 2026-11-29）；README 徽章与「在线体验与发布」同步。
+- 本条目只记版本号变更，不含功能改动；内容随上一次源码就绪的改动（电费同期比较 v2、分享图片与只读快照、文件传输白屏修复、CloudBase 切流收尾等）一并发布。
+- 测试：`tests/` 中硬编码 2.1.3 的静态断言同步改为 2.1.4（`v2_unit_tests`、`v3_power_diag_tests`、`ppt_unit_tests`、`ppt_video_unit_tests`、`ppt_dl_unit_tests`、`nt_attach_url_tests`、`notice_longterm_unit`、`notice_occ_unit`、`notice_publish_unit`）。
+
 ## 2026-11-29 · 电费「同期比较」v2（源码就绪；未上传发布；VERSION 仍 2.1.3）
 
 > 与网页 v2 修复同一口径（规格 `web/tools/tests/power_compare_spec.md`）：徽标自带比较基准、有效性守卫、不可比弱提示、30 天档分片取数。

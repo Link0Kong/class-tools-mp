@@ -35,8 +35,17 @@ function appVersion() {
 function storageInfo() {
   try {
     const i = wx.getStorageInfoSync();
-    return { keys: (i && i.keys) ? i.keys.length : 0, kb: Math.round(((i && i.currentSize) || 0)) };
-  } catch (e) { return { keys: 0, kb: 0 }; }
+    const kb = Math.round(((i && i.currentSize) || 0));
+    const limitKb = Math.round(((i && i.limitSize) || 0));
+    // 2026-11-30（审计 mp-20）：展示上限与占用比例，≥80% 时提示（微信 Storage 总上限 10MB）。
+    const pct = limitKb > 0 ? Math.min(100, Math.round(kb / limitKb * 100)) : 0;
+    return {
+      keys: (i && i.keys) ? i.keys.length : 0, kb: kb, limitKb: limitKb,
+      pct: pct, warn: limitKb > 0 && pct >= 80
+    };
+  } catch (e) {
+    return { keys: 0, kb: 0, limitKb: 0, pct: 0, warn: false };
+  }
 }
 function blankCounts() {
   return { homework: 0, notices: 0, hwDone: 0, ntPin: 0, ntDone: 0, rosterSel: 0, groupSel: 0, rollSel: 0, fitRecs: 0, pending: 0 };
@@ -57,7 +66,7 @@ Page({
     syncText: '',
     lastSyncText: '尚未同步',
     pendCount: 0,
-    storage: { keys: 0, kb: 0 },
+    storage: { keys: 0, kb: 0, limitKb: 0, pct: 0, warn: false },
     counts: blankCounts(),
     scope: privacy.SCOPE
   },
@@ -74,7 +83,7 @@ Page({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this.refresh();
   },
   onUnload() {
@@ -131,6 +140,21 @@ Page({
       this.setData({ syncing: false });
       util.toast('网络不可用，稍后重试');
       this.refresh();
+    });
+  },
+
+  // ---------------------- 清理同步缓存（审计 mp-20：Storage 预算告警的一键缓解；保留身份/主数据/待补发） ----------------------
+  clearSyncCache() {
+    wx.showModal({
+      title: '清理同步缓存',
+      content: '清理通知、名单、课表等云端缓存（身份、主数据与待补发队列不受影响），下次打开会自动重新同步。',
+      confirmText: '清理',
+      success: (r) => {
+        if (!r.confirm) return;
+        try { cloud.cache.clearAll(); } catch (e) { /* 缓存清理失败不影响主流程 */ }
+        util.toast('已清理同步缓存');
+        this.refresh();
+      }
     });
   },
 

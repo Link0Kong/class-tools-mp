@@ -117,7 +117,7 @@ Page({
     share.enable();
     if (!identity.ensure()) { this._render(); return; }
     scrollmem.restore(this);
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this._syncSel(false);
     this._render();
     this._cloudSync(false);

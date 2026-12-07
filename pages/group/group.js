@@ -65,7 +65,7 @@ Page(shareflow.install({
     scrollmem.restore(this);
     if (!identity.ensure()) return;
     this.setData({ th: util.nativeTheme() });
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     try { roster.migrate(); } catch (e) { /* ignore */ }
     this.applyAgentHandoff();
     if (this._first) {
@@ -147,7 +147,7 @@ Page(shareflow.install({
   // 云端 userdata 应用后重绘：只重读分组参数与名单选择，不重置已分好的结果（契约 §5.4）
   onCloudSync() {
     try {
-      store.reload();
+      store.reloadSoft();
       const g = store.get().group || {};
       const src = (g.source === 'pick' || g.source === 'paste') ? 'pick' : 'prev';
       const info = roster.summary('group', 8);

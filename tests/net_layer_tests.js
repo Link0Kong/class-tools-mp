@@ -1,7 +1,7 @@
 /* 2026-11-18 自建后端切流 · 小程序网络层单元/契约测试（断言在 net_layer_tests.js）
  *
  * 覆盖：
- *   N1 REST base 三档（cloudbase 默认 / staging / selfhosted）+ 超时分级/网络参数默认值
+ *   N1 REST base 单档（selfhosted；CloudBase 回滚档已移除）+ 超时分级/网络参数默认值
  *   N2 cloud.js 只读探针 restInfo/netStats/timeoutOf 与默认值
  *   N3 HTTP/2 选项：https 请求带 enableHttp2，http（staging）不带
  *   N4 超时分级：登录/身份验证用 login 档（12000），普通读写/轮询用 default 档
@@ -74,7 +74,7 @@ function run(test) {
     cloud.configure({
       enabled: true,
       restBase: 'https://mock.test/v1/rdb/rest/',
-      restProfile: 'cloudbase',
+      restProfile: 'selfhosted',
       publishableKey: 'pub-net',
       timeout: 8000,
       timeouts: { default: 8000, login: 12000, poll: 8000, upload: 60000 },
@@ -92,25 +92,24 @@ function run(test) {
   return (async () => {
     try {
       // ============================================================ N1 三档配置
-      await test('N1 两档 base：selfhosted 为当前档（自建后端）/ cloudbase 保留可回滚', () => {
+      await test('N1 单档 base：只保留 selfhosted（CloudBase 回滚档已移除）', () => {
         const cfg = require(path.join(UTILS, 'cloud-config.js'));
-        assert.strictEqual(cfg.restProfile, 'selfhosted', '2026-11-24 切流后默认档位必须是 selfhosted');
+        assert.strictEqual(cfg.restProfile, 'selfhosted', '2026-11-30 后默认且唯一档位必须是 selfhosted');
         assert.strictEqual(cfg.restBase, 'https://tool.furina.fun/v1/rdb/rest/', 'selfhosted 档 = 正式域名：' + cfg.restBase);
-        assert.ok(/^https:\/\/tool-d4gosudok46e0e081\.api\.tcloudbasegateway\.com\/v1\/rdb\/rest\/$/.test(cfg.restProfiles.cloudbase),
-          'cloudbase 档应保留现有 CloudBase 网关（回滚用）：' + cfg.restProfiles.cloudbase);
-        assert.strictEqual(cfg.resolveRestBase('selfhosted'), 'https://tool.furina.fun/v1/rdb/rest/', 'selfhosted 档 = 备案后正式域名');
+        assert.deepStrictEqual(Object.keys(cfg.restProfiles), ['selfhosted'], '只允许 selfhosted 一档');
+        assert.strictEqual(cfg.restProfiles.cloudbase, undefined, 'cloudbase 档必须已删除');
+        assert.strictEqual(cfg.resolveRestBase('selfhosted'), 'https://tool.furina.fun/v1/rdb/rest/', 'selfhosted 档 = 正式域名');
         // 未知/空档位 → 回退当前档位（配置写错不会把站点打成「无后端」）
         assert.strictEqual(cfg.resolveRestBase(''), cfg.restBase);
         assert.strictEqual(cfg.resolveRestBase('typo'), cfg.restBase);
         assert.strictEqual(cfg.resolveRestBase(null), cfg.restBase);
-        // 路径契约：两档都以 /v1/rdb/rest... 结尾 '/'（PostgREST 根，末尾斜杠是拼接口径）
+        // 路径契约：以 /v1/rdb/rest... 结尾 '/'（PostgREST 根，末尾斜杠是拼接口径）
         Object.keys(cfg.restProfiles).forEach((k) => {
           const u = cfg.restProfiles[k];
           assert.ok(/\/$/.test(u), k + ' 档必须以 / 结尾：' + u);
           assert.ok(/\/v1\/rdb\/rest/.test(u), k + ' 档路径应包含 /v1/rdb/rest：' + u);
         });
         // 公开仓库不内置明文调试入口：地址表全部为 https
-        assert.ok(/^https:\/\//.test(cfg.restProfiles.cloudbase));
         assert.ok(/^https:\/\//.test(cfg.restProfiles.selfhosted));
         Object.keys(cfg.restProfiles).forEach((k) => {
           assert.ok(!/^http:\/\//.test(cfg.restProfiles[k]), k + ' 档不得使用 http：' + cfg.restProfiles[k]);
@@ -130,7 +129,7 @@ function run(test) {
       await test('N2 restInfo/netStats/timeoutOf：只读探针可用且不含 token，默认档 baseline 正常', () => {
         const cloud = freshCloud();
         assert.deepStrictEqual(cloud.restInfo(), {
-          profile: 'cloudbase', base: 'https://mock.test/v1/rdb/rest/', staging: false, secure: true
+          profile: 'selfhosted', base: 'https://mock.test/v1/rdb/rest/', staging: false, secure: true
         });
         const st = cloud.netStats();
         assert.strictEqual(st.requests, 0);

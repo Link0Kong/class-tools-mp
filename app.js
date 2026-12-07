@@ -201,13 +201,16 @@ App({
     }
     this.startSync();
     // 首屏优先：名单/marks/访问记录等次要请求延后到 WARM_MS，先让当前 tab 用本机缓存渲染；
-    // 页面 onShow 自身仍会按需强拉 marks（sync_contract 需求16 的页面级保障不变）。
+    // 页面 onShow 自身仍会按需拉 marks（index/nt 走 30s TTL 条件请求，mp-04；hw 仍强制）。
     this.scheduleWarm();
   },
 
   onHide() {
     this.clearWarm();
     this.stopSync();
+    // 2026-11-30 性能：云同步未启用（未登录 / 仅本机）时不再 require cloud.js。
+    // udFlush 只对已登录账号有意义；已登录但 cloud 尚未加载时保留原行为（udPend 兜底）。
+    if (!identity.has()) return;
     // 「选完马上退出」：页面已把选择同步落盘；这里取消防抖并立即尝试推送一次 userdata。
     try { cloudMod().udFlush(); } catch (e) { /* 离线/未登录时失败不影响本机保存 */ }
   },

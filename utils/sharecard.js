@@ -11,7 +11,7 @@
 
 const W = 500;
 const H = 400;
-const noticeTime = require('./notice.js');
+const noticeTime = require('./notice-time.js');
 
 const COLOR = {
   bg: '#F7F8F8',

@@ -59,7 +59,9 @@
 
       <view wx:if="{{card.imgs.length}}" class="nt-img-grid">
         <view wx:for="{{card.imgs}}" wx:for-item="im" wx:key="path" class="nt-img-cell" data-gid="{{card.id}}" catchtap="previewImgs">
-          <image class="nt-img" src="{{im.path}}" mode="aspectFill"></image>
+          <!-- 第二轮 mp-16：视口级懒加载（同屏外不下载/不换图）；加载失败换同尺寸占位块，不改变布局 -->
+          <image wx:if="{{!im.failed}}" class="nt-img" src="{{im.path}}" mode="aspectFill" lazy-load binderror="imgError" data-gid="{{card.id}}" data-i="{{index}}"></image>
+          <view wx:else class="nt-img nt-img--fail">图片加载失败</view>
           <text wx:if="{{im.caption}}" class="nt-img-cap">{{im.caption}}</text>
         </view>
       </view>

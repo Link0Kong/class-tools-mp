@@ -105,12 +105,14 @@
     </view>
     <block wx:else>
       <template is="taskCard" wx:for="{{tasks}}" wx:key="id" data="{{item: item}}" />
+      <view wx:if="{{tasks.length < tasksTotal}}" class="muted" style="text-align:center;padding:16rpx 0;font-size:24rpx" bindtap="loadMoreTasks">加载更多（还有 {{tasksTotal - tasks.length}} 条）</view>
     </block>
 
     <view wx:if="{{doneTasks.length}}" class="tk-done">
-      <view class="tk-done-hd" bindtap="toggleDoneOpen"><text>已完成</text><text class="tk-done-n">{{doneTasks.length}}</text><view class="tk-chev tk-ico tk-ico--chevron {{doneOpen ? 'on' : ''}}"></view></view>
+      <view class="tk-done-hd" bindtap="toggleDoneOpen"><text>已完成</text><text class="tk-done-n">{{doneTotal}}</text><view class="tk-chev tk-ico tk-ico--chevron {{doneOpen ? 'on' : ''}}"></view></view>
       <block wx:if="{{doneOpen}}">
         <template is="taskCard" wx:for="{{doneTasks}}" wx:key="id" data="{{item: item}}" />
+        <view wx:if="{{doneTasks.length < doneTotal}}" class="muted" style="text-align:center;padding:16rpx 0;font-size:24rpx" bindtap="loadMoreTasks">加载更多（还有 {{doneTotal - doneTasks.length}} 条）</view>
       </block>
     </view>
   </block>

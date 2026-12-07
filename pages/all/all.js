@@ -64,7 +64,7 @@ Page({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* 读取失败时沿用内存里的旧数据 */ }
+    try { store.reloadSoft(); } catch (e) { /* 读取失败时沿用内存里的旧数据 */ }
     this._resetDrag();                          // 切页/同步回来时拖动状态不应残留
     this._exitEdit();                           // 切页回来强制退出编辑态（避免误操作）
     this.render();
@@ -89,7 +89,7 @@ Page({
   // 云端同步（udPull → udApply）后勾选集合可能变化 → 重新计算（拖动中不打断；编辑态保留以便连续勾选）
   onCloudSync() {
     if (this.data.dragging) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this.render();
   },
 

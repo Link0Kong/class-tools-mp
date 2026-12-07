@@ -1,6 +1,6 @@
 // utils/power.js —— 宿舍电费「数据仪表盘」纯逻辑（与网站 POWER 模块对齐，v2.0.0 网站功能同步）
 //
-// 数据来源（小程序直接读 CloudBase，无需云函数；RLS auth_ok）：
+// 数据来源（小程序直接读班级后端，无需云函数；RLS auth_ok）：
 //   public.power        按 id=eq.<roomverify> 单行 { id,label,building,room,quantity,unit,low,updated_at }
 //   public.power_history 该房间近 24h 采样 { roomverify,quantity,ts }（order=ts.asc，limit=500）
 //

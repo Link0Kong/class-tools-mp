@@ -42,6 +42,66 @@
       {
         "type": "file",
         "value": "debug.log"
+      },
+      {
+        "type": "folder",
+        "value": ".github"
+      },
+      {
+        "type": "file",
+        "value": "1.keystore"
+      },
+      {
+        "type": "suffix",
+        "value": ".keystore"
+      },
+      {
+        "type": "suffix",
+        "value": ".log"
+      },
+      {
+        "type": "file",
+        "value": "AGENTS.md"
+      },
+      {
+        "type": "file",
+        "value": "CONTRIBUTING.md"
+      },
+      {
+        "type": "file",
+        "value": "CODE_OF_CONDUCT.md"
+      },
+      {
+        "type": "file",
+        "value": "SECURITY.md"
+      },
+      {
+        "type": "file",
+        "value": "LICENSE"
+      },
+      {
+        "type": "file",
+        "value": "app.miniapp.json"
+      },
+      {
+        "type": "file",
+        "value": "project.miniapp.json"
+      },
+      {
+        "type": "file",
+        "value": ".editorconfig"
+      },
+      {
+        "type": "file",
+        "value": ".gitignore"
+      },
+      {
+        "type": "file",
+        "value": ".gitattributes"
+      },
+      {
+        "type": "file",
+        "value": "images/app-icon-1024.png"
       }
     ],
     "include": []

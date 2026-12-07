@@ -115,7 +115,7 @@ Page(shareflow.install({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     if (this._first) {
       this._first = false;
       this.setData({ state: 'loading' });
@@ -136,7 +136,7 @@ Page(shareflow.install({
   _syncFit(force) {
     if (!identity.has() || !cloud.isEnabled()) return;
     cloud.udSync(!!force).then(() => {
-      try { store.reload(); } catch (e) { /* ignore */ }
+      try { store.reloadSoft(); } catch (e) { /* ignore */ }
       this.onCloudSync();
     }).catch(function () { /* 离线保留本机 */ });
   },
@@ -144,7 +144,7 @@ Page(shareflow.install({
   // 用户正在输入时（1.2s 内）跳过写值，避免同步把正在编辑的输入框覆盖/打断。
   onCloudSync() {
     try {
-      store.reload();
+      store.reloadSoft();
       this.renderHist();
       if (this._typingAt && Date.now() - this._typingAt < 1200) return;
       if (this._hoAt && Date.now() - this._hoAt < 5000) return;   // 接力预填后 5s 内不让同步覆盖

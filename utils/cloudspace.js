@@ -53,6 +53,9 @@ function token() {
 // 统一请求：返回 {ok, ...}；网络失败也 resolve（页面统一 toast），不抛异常
 // v2.5（2026-11-19）：服务端在失败响应头 X-Drop-Reason 给出类别（token / unavailable），
 // 这里透传为 j.dropReason —— 「身份失效」与「身份服务故障」要给出完全不同的提示。
+// 2026-11-30（审计 mp-15）：普通请求默认超时从 120s 降到 15s，避免弱网下 /state 卡住两分钟；
+// 上传分片/初始化单独保留长超时（见 chunkUpload / initUpload）。
+const DEFAULT_TIMEOUT = 15000;
 function request(method, path, data, opt) {
   opt = opt || {};
   const b = base();
@@ -65,7 +68,7 @@ function request(method, path, data, opt) {
       url: b + path,
       method: method,
       header: header,
-      timeout: opt.timeout || 120000,
+      timeout: opt.timeout || DEFAULT_TIMEOUT,
       success: function (res) {
         let j = res && res.data;
         if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) { j = null; } }
@@ -118,14 +121,14 @@ function initUpload(sessionId, name, size, mime, totalChunks) {
   return request('POST', '/upload/init', {
     sessionId: sessionId, name: name, size: size, mime: mime || 'application/octet-stream',
     totalChunks: totalChunks
-  });
+  }, { timeout: 60000 });
 }
 function chunkUpload(uploadId, index, buffer) {
   return request('POST', '/upload/chunk?uploadId=' + encodeURIComponent(String(uploadId)) + '&index=' + Number(index),
     buffer, { raw: true, timeout: 180000 });
 }
 function finishUpload(sessionId, uploadId) {
-  return request('POST', '/upload/finish', { sessionId: sessionId, uploadId: uploadId });
+  return request('POST', '/upload/finish', { sessionId: sessionId, uploadId: uploadId }, { timeout: 60000 });
 }
 function deleteFile(fileId, sessionId) {
   return request('DELETE', '/file/' + encodeURIComponent(String(fileId)) +

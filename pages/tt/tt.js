@@ -181,7 +181,7 @@ Page(shareflow.install({
       return;
     }
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this.applyAgentHandoff();
     this.loadCached();
     // 2026-11-06 进入速度（用户反馈「先加载当前周保障进入速度」）：
@@ -224,7 +224,7 @@ Page(shareflow.install({
   // 云同步应用后（换端登录 / 清除个人课表）→ 重新挑选数据源并重绘（不重复请求；正在登录轮询时不动）
   onCloudSync() {
     if (this._isSnapshot) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this._pickSource();
     this.refresh();
     if (this.data.loginOpen) this.setData({ loginCanClear: !!this._mineLocal() });

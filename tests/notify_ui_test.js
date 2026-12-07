@@ -753,6 +753,51 @@ function run(test) {
       assert.strictEqual(oldCard.reminded, false);
     });
 
+    await test('第二轮mp-09：applyFilter 内容未变时不重复 setData（diffPatch 只下发变化字段）', () => {
+      createEnv();
+      const M = loadUtils(); const def = loadPage();
+      const now = Date.now();
+      const ctx = makeCtx(def, [groupOf('auto_g1', 'T', iso(now + 2 * 86400000))]);
+      ctx._all = [cardOf('auto_g1')];
+      ctx.data.filter = 'active';
+      let calls = 0, last = null;
+      ctx.setData = function (o, cb) { calls += 1; last = o; Object.assign(ctx.data, o); if (cb) cb(); };
+      def.applyFilter.call(ctx);
+      assert.ok(calls >= 1, '首次计算应下发列表/统计');
+      calls = 0; last = null;
+      def.applyFilter.call(ctx);                       // 同状态重算：内容等值 → 不应再整表下发
+      assert.strictEqual(calls, 0, '内容未变时不再重复 setData（原实现每次重发 5 个卡片数组）');
+      // 切筛选（真实交互在 pickFilter 里先 setData filter）：只补变化字段，未变的卡片数组不再过桥
+      ctx.data.filter = 'all';
+      calls = 0; last = null;
+      def.applyFilter.call(ctx);
+      assert.strictEqual(calls, 1, '筛选变化应下发一次 setData');
+      assert.ok(last && !('longtermCards' in last), '内容未变的卡片数组不下发：' + Object.keys(last || {}).join(','));
+      assert.ok(Object.keys(last || {}).length < Object.keys(ctx.data).length, '按需补丁而非整表下发');
+    });
+
+    await test('第二轮mp-16：通知卡图片加载失败 → 同尺寸占位（只降级一次、路径/排序不变）', () => {
+      createEnv();
+      const M = loadUtils(); const def = loadPage();
+      const imgs = [{ path: 'https://example.test/a.jpg', caption: '图1' }, { path: '/tmp/nt_b.jpg', caption: '图2' }];
+      let patched = null;
+      const ctx = {
+        data: { cards: [{ id: 'g1', imgs: imgs }] },
+        _imgs: { g1: imgs },
+        patchCard(gid, p) { patched = { gid: gid, patch: p }; }
+      };
+      def.imgError.call(ctx, { currentTarget: { dataset: { gid: 'g1', i: '1' } } });
+      assert.ok(patched && patched.gid === 'g1', '应 patchCard 目标卡');
+      assert.strictEqual(imgs[1].failed, true, '失败图片标记 failed → 模板渲染 .nt-img--fail');
+      assert.strictEqual(imgs[0].failed, undefined, '其它图片不受影响');
+      assert.strictEqual(patched.patch.imgs[1].path, '/tmp/nt_b.jpg', '路径不变（仅降级展示，预览仍可用）');
+      patched = null;
+      def.imgError.call(ctx, { currentTarget: { dataset: { gid: 'g1', i: '1' } } });
+      assert.strictEqual(patched, null, '同一张图只降级一次，不重复 setData');
+      def.imgError.call(ctx, null);                    // 非法事件不抛错
+      def.imgError.call(ctx, { currentTarget: { dataset: {} } });
+    });
+
     await test('回归：nt 页既有能力未破坏（标记已处理 / 原始消息 / 筛选 / 展开 / 附件）', () => {
       createEnv();
       const M = loadUtils(); const def = loadPage();

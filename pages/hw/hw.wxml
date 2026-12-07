@@ -48,7 +48,7 @@
               <view class="hw-body">{{item.content}}</view>
               <view class="att-row" wx:if="{{item.attCount}}">
                 <block wx:for="{{item.atts}}" wx:for-item="att" wx:for-index="ai" wx:key="n">
-                  <image wx:if="{{att.img}}" class="att-thumb" lazy-load src="data:{{att.t}};base64,{{att.d}}" mode="aspectFill"
+                  <image wx:if="{{att.img}}" class="att-thumb" lazy-load src="{{att.src}}" mode="aspectFill"
                          data-list="open" data-i="{{index}}" data-j="{{ai}}" bindtap="previewAtt" />
                   <view wx:else class="att-chip" data-list="open" data-i="{{index}}" data-j="{{ai}}" bindtap="previewAtt">📎 {{att.n}}</view>
                 </block>
@@ -88,7 +88,7 @@
             <view class="hw-body done-txt">{{item.content}}</view>
             <view class="att-row" wx:if="{{item.attCount}}">
               <block wx:for="{{item.atts}}" wx:for-item="att" wx:for-index="ai" wx:key="n">
-                <image wx:if="{{att.img}}" class="att-thumb" lazy-load src="data:{{att.t}};base64,{{att.d}}" mode="aspectFill"
+                <image wx:if="{{att.img}}" class="att-thumb" lazy-load src="{{att.src}}" mode="aspectFill"
                        data-list="done" data-i="{{index}}" data-j="{{ai}}" bindtap="previewAtt" />
                 <view wx:else class="att-chip" data-list="done" data-i="{{index}}" data-j="{{ai}}" bindtap="previewAtt">📎 {{att.n}}</view>
               </block>
@@ -141,7 +141,7 @@
       <view class="att-row" wx:if="{{attachCount}}">
         <block wx:for="{{attachList}}" wx:for-item="f" wx:for-index="fi" wx:key="n">
           <view class="att-edit">
-            <image wx:if="{{f.img}}" class="att-thumb" lazy-load src="data:{{f.t}};base64,{{f.d}}" mode="aspectFill" data-list="files" data-j="{{fi}}" bindtap="previewAtt" />
+            <image wx:if="{{f.img}}" class="att-thumb" lazy-load src="{{f.path}}" mode="aspectFill" data-list="files" data-j="{{fi}}" bindtap="previewAtt" />
             <view wx:else class="att-chip" data-list="files" data-j="{{fi}}" bindtap="previewAtt">📎 {{f.n}}</view>
             <text class="att-x" data-i="{{fi}}" bindtap="removeFile">×</text>
           </view>

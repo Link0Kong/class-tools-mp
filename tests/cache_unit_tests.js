@@ -524,6 +524,34 @@ function run(test) {
       assert.strictEqual(C.reqsOf('/homework').length, 1, 'force 应强制请求一次');
     });
 
+    await test('第二轮mp-12：过期作业归档合并为 1 个批量 POST（N 条不再逐条 GET+POST）', async function () {
+      const { cloud, store } = C.cloudFresh();
+      C.setIdentity(ID);
+      // 3 条已过期（date 远早于「截止后 3 天」），云端只返回未归档行
+      C.setReqImpl(function (o) {
+        if (String(o.url).indexOf('/homework') >= 0 && o.method === 'GET') {
+          return o.success({ statusCode: 200, data: [
+            { id: 'he1', subject: 'A', content: '过期1', due: '', date: '2020-01-01', time: '', author: '', owner: ID.sid, attachments: '', done: false, archived: false, ts: 1 },
+            { id: 'he2', subject: 'B', content: '过期2', due: '', date: '2020-01-02', time: '', author: '', owner: ID.sid, attachments: '', done: false, archived: false, ts: 2 },
+            { id: 'he3', subject: 'C', content: '过期3', due: '', date: '2020-01-03', time: '', author: '', owner: ID.sid, attachments: '', done: false, archived: false, ts: 3 }
+          ] });
+        }
+        return o.success({ statusCode: 200, data: [] });
+      });
+      await cloud.hwPull(true);
+      await sleep(20);                       // 归档是 fire-and-forget：等批量 POST 落定
+      const reqs = C.reqsOf('/homework');
+      const posts = reqs.filter(function (o) { return o.method === 'POST'; });
+      const gets = reqs.filter(function (o) { return o.method === 'GET'; });
+      assert.strictEqual(gets.length, 1, '只有列表 GET，不得逐条 GET 整行：' + gets.length);
+      assert.strictEqual(posts.length, 1, '3 条过期作业应合并成 1 个批量 POST：' + posts.length);
+      assert.strictEqual(posts[0].data.length, 3, '批量请求应携带 3 行');
+      assert.ok(posts[0].data.every(function (r) { return r.archived === true; }), '每行都置 archived');
+      assert.ok(/resolution=merge-duplicates/.test(String(posts[0].header.Prefer || '')), '批量 upsert 用 merge-duplicates');
+      assert.strictEqual(posts[0].data[0].subject, 'A', '行字段由本机完整行补齐（无需先读云端）');
+      assert.strictEqual(store.get().homework.length, 0, '过期作业应从本机移除');
+    });
+
     await test('云：退出身份后缓存 / lastSync 不可见（隐私）', async function () {
       const { cloud, cache, identity } = C.cloudFresh();
       C.setIdentity(ID);

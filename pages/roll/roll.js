@@ -42,14 +42,14 @@ Page(shareflow.install({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     try { roster.migrate(); } catch (e) { /* ignore */ }
     this.applyAgentHandoff();
     this.render();
   },
   // 云端 userdata 应用后重绘：名单 / 到·假记录可能来自另一端（契约 §5.4）
   onCloudSync() {
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this.render();
   },
 

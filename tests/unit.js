@@ -72,8 +72,18 @@ function fresh() {
   };
 }
 
-function clearMem() {
-  Object.keys(mem).forEach((k) => delete mem[k]);
+// mp-18（2026-11-30）：utils/cloud.js 拆为 utils/cloud*.js 模块族，云层源码护栏改为拼接读取；
+// 断言意图不变（仍校验实现代码/字段口径存在），只是允许实现落在任一 cloud-*.js 文件。
+function cloudFamilySrc() {
+  const dir = path.join(ROOT, 'utils');
+  return fs.readdirSync(dir)
+    .filter((f) => /^cloud(-[a-z]+)?\.js$/.test(f))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+    .join('\n');
+}
+
+function clearMem() {  Object.keys(mem).forEach((k) => delete mem[k]);
   toastLog = []; modalLog = []; clipLog = []; savedFiles = []; navLog = []; reqLog = [];
   reqImpl = ok([]);
 }
@@ -2244,7 +2254,7 @@ const fakeCanvas = (() => {
     assert.ok(/add\('clock'/.test(diagUtil) && /add\('timetable'/.test(diagUtil) && /add\('js'/.test(diagUtil), '设备检查 id：clock/timetable/js');
     assert.ok(!/\.brand\b/.test(js) && !/\.model\b/.test(js) && !/\.language\b/.test(js), '页面设备检查不再采集品牌/型号/语言');
     assert.ok(!/brand/.test(JSON.stringify(js.match(/getDeviceInfo[\s\S]{0,200}/g) || '')), 'getDeviceInfo 只取 system/osVersion');
-    assert.ok(/clockSkewMs/.test(js) && /serverTime/.test(cloudJs), '时钟偏差用 diagPing 响应头 serverTime 计算');
+    assert.ok(/clockSkewMs/.test(js) && /serverTime/.test(cloudFamilySrc()), '时钟偏差用 diagPing 响应头 serverTime 计算');
     ['diagAgentInfo', 'diagAnalyses', 'diagRepairs', 'diagReport', 'diagPing'].forEach((k) => {
       assert.ok(cloudJs.indexOf(k) >= 0, 'cloud 缺少 ' + k);
       assert.ok(js.indexOf(k) >= 0, '诊断页未使用 ' + k);
@@ -2272,7 +2282,7 @@ const fakeCanvas = (() => {
     const wxml = fs.readFileSync(path.join(ROOT, 'pages/tt/tt.wxml'), 'utf8');
     const js = fs.readFileSync(path.join(ROOT, 'pages/tt/tt.js'), 'utf8');
     const storeJs = fs.readFileSync(path.join(ROOT, 'utils/store.js'), 'utf8');
-    const cloudJs = fs.readFileSync(path.join(ROOT, 'utils/cloud.js'), 'utf8');
+    const cloudJs = cloudFamilySrc();
     const privacyJs = fs.readFileSync(path.join(ROOT, 'utils/privacy.js'), 'utf8');
     // 入口 + 弹层
     assert.ok(/bindtap="openLogin"/.test(wxml) && /登录教务/.test(wxml), 'tt 页新增「登录教务」入口');

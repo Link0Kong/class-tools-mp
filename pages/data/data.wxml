@@ -56,7 +56,9 @@
     <!-- —— 本机数据概览 —— -->
     <view class="sec-title"><text class="t-label-l muted">本机数据</text></view>
     <view class="m3-card m3-card--outlined enter enter-4">
-      <view class="data-row"><text class="t-body-m">本机存储</text><text class="data-v t-label-m muted">{{storage.keys}} 项 · 约 {{storage.kb}} KB</text></view>
+      <view class="data-row"><text class="t-body-m">本机存储</text><text class="data-v t-label-m muted">{{storage.keys}} 项 · 约 {{storage.kb}} KB<text wx:if="{{storage.limitKb}}"> / {{storage.limitKb}} KB</text></text></view>
+      <view wx:if="{{storage.warn}}" class="data-sub" style="color:#B87870">本机存储已用 {{storage.pct}}%，接近微信 10MB 上限。建议清理同步缓存或清除已过期数据，避免新改动写入失败。</view>
+      <view class="data-row"><text class="t-body-m">同步缓存</text><text class="data-v t-label-m muted" style="color:#5E8F87" bindtap="clearSyncCache">清理缓存</text></view>
       <view class="divider"></view>
       <view class="data-grid">
         <view class="data-cell"><view class="stat__value t-num">{{counts.tasks}}</view><view class="stat__label">个人任务</view></view>

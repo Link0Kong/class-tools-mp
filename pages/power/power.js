@@ -175,7 +175,7 @@ Page({
     share.enable();
     if (!identity.ensure()) return;
     scrollmem.restore(this);
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     const changed = this._syncSel(false);
     if (this._first) {
       this._first = false;

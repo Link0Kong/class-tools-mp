@@ -27,6 +27,10 @@ const REPEAT = [
   { k: '', n: '不重复' }, { k: 'daily', n: '每天' }, { k: 'weekday', n: '工作日' },
   { k: 'weekly', n: '每周' }, { k: 'monthly', n: '每月' }, { k: 'yearly', n: '每年' }
 ];
+// 2026-11-30 性能（审计 mp-10）：任务列表按 20 条/页渲染，滚动到底（或点「加载更多」）追加下一批；
+// 全量匹配结果保留在页面内存，搜索/排序/计数口径不变。
+const TASK_PAGE = 20;
+const REMIND_TICK_MS = 30000;   // 2026-11-30（审计 mp-14）：页内提醒从 20s 放宽到 30s，只比较预排序队列
 const MIME = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
   pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
@@ -112,6 +116,8 @@ Page(shareflow.install({
     counts: { all: 0, myday: 0, important: 0, planned: 0, done: 0 },
     tasks: [],
     doneTasks: [],
+    tasksTotal: 0,
+    doneTotal: 0,
     doneOpen: false,
     ui: { view: 'all', list: '', sort: 'default', search: '' },
     searchOpen: false,
@@ -170,7 +176,7 @@ Page(shareflow.install({
     this.checkAiAccount();
     if (!identity.ensure()) return;
     this._dead = false;
-    try { store.reload(); } catch (e) {}
+    try { store.reloadSoft(); } catch (e) {}
     try { task.resetCache(); } catch (e) {}
     this.refresh();
     task.boot();
@@ -223,10 +229,28 @@ Page(shareflow.install({
       this.setData({ scrolled: next }, () => { this._scBusy = false; });
     }
   },
+  // 审计 mp-10：滚动到底追加下一页（全量数据在内存，不重新拉网络）。
+  onReachBottom() { this.loadMoreTasks(); },
+  loadMoreTasks() {
+    const openAll = this._openVM || [];
+    const doneAll = this._doneVM || [];
+    const nextOpen = Math.min(openAll.length, (this._pageN || TASK_PAGE) + TASK_PAGE);
+    const nextDone = Math.min(doneAll.length, (this._doneN || TASK_PAGE) + TASK_PAGE);
+    const changed = nextOpen !== (this.data.tasks || []).length || nextDone !== (this.data.doneTasks || []).length;
+    this._pageN = nextOpen;
+    this._doneN = nextDone;
+    if (!changed) return false;
+    this.setData({
+      tasks: openAll.slice(0, nextOpen),
+      doneTasks: doneAll.slice(0, nextDone)
+    });
+    return true;
+  },
 
   // ------------------------------------------------------------ 列表
   refresh() {
     try {
+      this._remindQueue = null;          // 审计 mp-14：任务数据变化后重建提醒队列
       const ui = task.readUi();
       if (ui.view === 'list' && !task.listExact(ui.list)) { ui.view = 'all'; ui.list = ''; }
       if (ui.view === 'list' && !ui.list) ui.view = 'all';
@@ -268,13 +292,25 @@ Page(shareflow.install({
         };
       });
       this._ui = ui;
+      // 审计 mp-10：只把当前页（默认 20 条）下发渲染，全量 VM 留在页面内存供加载更多与分享使用。
+      const viewKey = ui.view + '|' + ui.list + '|' + (ui.search || '') + '|' + (ui.sort || '');
+      if (this._viewKey !== viewKey) {
+        this._viewKey = viewKey;
+        this._pageN = TASK_PAGE;
+        this._doneN = TASK_PAGE;
+      }
+      this._openVM = raw.map((t) => this.taskVM(t, false));
+      this._doneVM = done.map((t) => this.taskVM(t, true));
+      const pageN = this._pageN || TASK_PAGE;
+      const doneN = this._doneN || TASK_PAGE;
       this.setData({
         state: 'data', errorText: '', ui: ui, counts: counts,
-        views: views, groups: groups, tasks: raw.map((t) => this.taskVM(t, false)),
-        doneTasks: done.map((t) => this.taskVM(t, true)), doneOpen: !!ui.doneOpen,
+        views: views, groups: groups, tasks: this._openVM.slice(0, pageN),
+        doneTasks: this._doneVM.slice(0, doneN), doneOpen: !!ui.doneOpen,
         listNames: listNames, listIds: listIds, quickListIdx: qIdx,
         quickListLabel: listNames[qIdx] || '未分组',
         searchOpen: this.data.searchOpen || !!ui.search, classOpen: classOpen, classCount: classOpen.length,
+        tasksTotal: this._openVM.length, doneTotal: this._doneVM.length,
         seg: classOpen.length ? this.data.seg : 'my',
         syncText: task.syncText(), cloudEnabled: cloud.isEnabled(), hasLegacyDraft: !!task.legacyDraft(),
         sortLabel: ({ default: '默认排序', due: '按截止时间', created: '按创建时间', important: '按重要性' })[ui.sort] || '默认排序'
@@ -358,6 +394,7 @@ Page(shareflow.install({
   toggleDoneOpen() {
     const ui = task.readUi(); ui.doneOpen = !ui.doneOpen; task.writeUi(ui);
     this.setData({ doneOpen: ui.doneOpen });
+    if (ui.doneOpen && (this.data.doneTasks || []).length < (this.data.doneTotal || 0)) this.loadMoreTasks();
   },
   onTaskTap(e) { this.openDetail(e.currentTarget.dataset.id); },
   onCheck(e) {
@@ -1004,18 +1041,34 @@ Page(shareflow.install({
   startReminderTimer() {
     this.stopReminderTimer();
     this.checkReminders();
-    this._remindTimer = setInterval(() => this.checkReminders(), 20000);
+    this._remindTimer = setInterval(() => this.checkReminders(), REMIND_TICK_MS);
   },
   stopReminderTimer() {
     if (this._remindTimer) { clearInterval(this._remindTimer); this._remindTimer = null; }
   },
+  // 审计 mp-14：refresh 时置空，下次 tick 重建一次「按 remindAt 预排序」的待提醒队列；
+  // 之后每次 tick 只比较队首，不再每 20s 全表 filter 一遍。
+  _buildRemindQueue() {
+    return task.items()
+      .filter(function (t) { return t && !t.done && t.remindAt > 0; })
+      .map(function (t) { return { id: t.id, remindAt: t.remindAt }; })
+      .sort(function (a, b) { return a.remindAt - b.remindAt; });
+  },
   checkReminders() {
     if (this._dead) return;
     const now = Date.now();
-    const hit = task.items().filter(function (t) {
-      return !t.done && t.remindAt > 0 && t.remindAt <= now && !(t.snoozeUntil > now) && !(t.lastNotifyAt >= t.remindAt);
-    })[0];
+    if (!this._remindQueue) this._remindQueue = this._buildRemindQueue();
+    const q = this._remindQueue;
+    let hit = null, hitIndex = -1;
+    for (let i = 0; i < q.length && q[i].remindAt <= now; i++) {
+      const t = task.findTask(q[i].id);
+      if (!t || t.done || !t.remindAt) { q.splice(i, 1); i--; continue; }
+      if (t.snoozeUntil > now) continue;                 // 稍后提醒：留队列，先看后面的
+      if (t.lastNotifyAt >= t.remindAt) { q.splice(i, 1); i--; continue; }
+      hit = t; hitIndex = i; break;
+    }
     if (!hit) { if (this.data.remindBar.show) this.setData({ remindBar: { show: false } }); return; }
+    if (hitIndex >= 0) q.splice(hitIndex, 1);
     hit.lastNotifyAt = now; task.saveQuiet();
     this.setData({ remindBar: { show: true, id: hit.id, title: hit.title, meta: task.dueText(hit) || '任务提醒' } });
   },
@@ -1068,7 +1121,8 @@ Page(shareflow.install({
     if (detail.show && detail.task) {
       return this._detailShareOpts(detail.task);
     }
-    const open = this.data.tasks || [], done = this.data.doneTasks || [];
+    // 审计 mp-10：分享/导出按全量任务生成（列表只渲染当前页）。
+    const open = this._openVM || this.data.tasks || [], done = this._doneVM || this.data.doneTasks || [];
     if (!open.length && !done.length) { if (!silent) util.toast('任务列表是空的'); return null; }
     return {
       title: '我的任务 · 未完成 ' + open.length + ' 条',

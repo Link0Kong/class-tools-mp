@@ -150,9 +150,11 @@ Page({
         }
         if (r && r.dropReason === 'token') that.setData({ files: [], count: 0, bytesText: '0 B' });
         that.setData({ loading: false, err: cloudspace.failText(r, '连接中断') });
+        that._pollFail = (that._pollFail || 0) + 1;
         return false;
       }
       if (r.session) that._sessionId = String(r.session.id || that._sessionId);
+      that._pollFail = 0;
       /* v2.5：文件列表以服务端 files（会话状态）为准；事件只用来触发「收到新文件」刷新提示 */
       var view = cloudspace.respView(r, Date.now());
       var opened = that._opened || {};
@@ -172,6 +174,7 @@ Page({
       return true;
     }).catch(function () {
       if (!that._dead && identity.sid() === account && that._sessionId === session) {
+        that._pollFail = (that._pollFail || 0) + 1;
         that.setData({ loading: false, err: '网络不可用，稍后重试' });
       }
       return false;
@@ -191,13 +194,23 @@ Page({
     var that = this;
     this.stopPoll();
     if (!this._visible) return;
-    this._pollTimer = setInterval(function () {
-      if (that._dead) return;
-      that.refresh(false);
-    }, POLL_MS);
+    // 2026-11-30（审计 mp-15）：轮询失败按 5s→10s→20s→30s 退避（请求超时已降到 15s），
+    // 成功刷新会重新走这里复位为 5s；页面隐藏/销毁立即停止。
+    var schedule = function (ms) {
+      that._pollTimer = setTimeout(function tick() {
+        that._pollTimer = 0;
+        if (that._dead || !that._visible) return;
+        that.refresh(false).then(function () {
+          if (that._dead || !that._visible || that._pollTimer) return;   // 成功刷新已 restartPoll
+          var fails = that._pollFail || 0;
+          schedule(fails ? Math.min(30000, POLL_MS * Math.pow(2, Math.min(3, fails))) : POLL_MS);
+        });
+      }, ms);
+    };
+    schedule(POLL_MS);
   },
   stopPoll: function () {
-    if (this._pollTimer) { clearInterval(this._pollTimer); this._pollTimer = 0; }
+    if (this._pollTimer) { clearTimeout(this._pollTimer); this._pollTimer = 0; }
   },
 
   onRefreshTap: function () {

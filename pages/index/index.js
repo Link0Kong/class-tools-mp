@@ -16,7 +16,9 @@ const notice = require('../../utils/notice.js');
 const share = require('../../utils/share.js');
 const agent = require('../../utils/agent.js');
 const scrollmem = require('../../utils/scrollmem.js');
-const power = require('../../utils/power.js');
+// 2026-11-30 性能（审计 mp-02）：power.js（约 49 KB）只用于电费卡纯函数，不在首帧渲染路径上，
+// 改为首帧 setData 之后再 require；首帧只保留 store/util/identity/cloud/tools/ttplan/notice/... 。
+function powerMod() { return require('../../utils/power.js'); }
 const task = require('../../utils/task.js');
 
 const QUICK_N = 4;          // 首页常用工具最多 4 个（用户勾选；在「工具」页长按拖动排序 / 右侧勾选）
@@ -132,7 +134,7 @@ Page({
     if (!identity.ensure()) return;
     this._hidden = false;
     this.scheduleCourseClock();
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     try { task.resetCache(); task.boot(); task.pull().then(() => { if (!this._hidden) this.refresh(); }).catch(function () {}); } catch (e) { /* ignore */ }
     this.applyAgentHandoff();
     if (this._first) {
@@ -148,9 +150,12 @@ Page({
     } else {
       this.refresh();
     }
-    this.loadPowerCard();
+    this._deferPowerCard();
     // 返回工作台时刷新通知处理状态。
-    if (identity.has() && cloud.isEnabled()) {
+    // 第二轮 mp-04（2026-11-30）：切 tab 不再每次强拉 marks（原来 force 绕过 2min TTL，index↔nt 频繁切换时
+    // 每次 1 个 GET）。改为 30s TTL 条件请求：TTL 内直接复用内存中刚拉到的状态；回前台（app.onShow）/
+    // 下拉刷新 / onCloudSync 仍走强制路径，跨端「已处理」最多延迟 30s。
+    if (identity.has() && cloud.isEnabled() && !cloud.marksFresh(30000)) {
       cloud.marksPull(true).then(() => { _ntAt = 0; this.refresh(); }).catch(function () { /* 离线保留本机状态 */ });
     }
   },
@@ -167,11 +172,13 @@ Page({
   },
   onHide() {
     this._hidden = true;
+    if (this._powerT) { clearTimeout(this._powerT); this._powerT = null; }
     this._rotStop();
     try { task.flush(); } catch (e) { /* ignore */ }
     scrollmem.save(this); this.clearTimer(); },
   onUnload() {
     this._hidden = true;
+    if (this._powerT) { clearTimeout(this._powerT); this._powerT = null; }
     this._rotStop();
     try { task.flush(); } catch (e) { /* ignore */ }
     scrollmem.save(this); this.clearTimer(); },
@@ -246,7 +253,17 @@ Page({
   },
 
   // —— 关注宿舍电费卡片（v2.0.0）：未选择 0 请求；选择后优先用 2min 电量缓存，再按需刷新 ——
+  // 2026-11-30：延后到首帧渲染后再加载（power.js 约 49 KB 不在首屏渲染路径上）。
+  _deferPowerCard() {
+    if (this._powerT) return;
+    this._powerT = setTimeout(() => {
+      this._powerT = null;
+      if (this._hidden) return;
+      this.loadPowerCard();
+    }, 50);
+  },
   loadPowerCard(force) {
+    const power = powerMod();
     const d = store.get();
     const rv = power.normalizeSel(d.power && d.power.sel);
     if (!rv) {
@@ -269,6 +286,7 @@ Page({
     }).catch(function () { return false; });
   },
   _setPowerCard(rv, row, low, loading) {
+    const power = powerMod();
     const st = row ? power.stateOf(row, low) : 'idle';
     this.setData({
       powerCard: {
@@ -387,8 +405,36 @@ Page({
   },
   _rotTick() {
     if (this._hidden || this.data.state !== 'data') return;
-    this._rotateCard('hw');
-    this._rotateCard('nt');
+    // 2026-11-30 性能（审计 mp-13）：两张卡同一时刻的动画阶段合并成一次 setData
+    // （原实现每卡 3 次、每 5s 最多 6 次；现每档 1 次、每 5s 最多 3 次）。
+    const keys = ['hw', 'nt'].filter((k) => (((this.data[k] || {}).items) || []).length > 1);
+    if (!keys.length) return;
+    this._rotTimers = this._rotTimers || [];
+    const out = {};
+    keys.forEach((k) => { out[k + '.anim'] = 'out'; });
+    this.setData(out);
+    this._rotTimers.push(setTimeout(() => {
+      if (this._hidden) return;
+      const q = {};
+      keys.forEach((k) => {
+        const cur = this.data[k] || {};
+        const list = cur.items || [];
+        if (list.length <= 1) return;
+        const next = ((cur.idx || 0) + 1) % list.length;
+        const it = list[next] || { title: '', sub: '' };
+        q[k + '.idx'] = next;
+        q[k + '.title'] = it.title;
+        q[k + '.sub'] = it.sub;
+        q[k + '.anim'] = 'in';
+      });
+      if (Object.keys(q).length) this.setData(q);
+      this._rotTimers.push(setTimeout(() => {
+        if (this._hidden) return;
+        const r = {};
+        keys.forEach((k) => { r[k + '.anim'] = ''; });
+        this.setData(r);
+      }, ROT_IN));
+    }, ROT_OUT));
   },
   _rotateCard(key) {
     const card = this.data[key] || {};

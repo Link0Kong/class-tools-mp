@@ -315,7 +315,12 @@
   position: relative; width: 100%; height: 280rpx; border-radius: 16rpx; overflow: hidden;
   background: var(--nt-card-soft); border: 1rpx solid var(--nt-line);
 }
-.nt-img { width: 100%; height: 100%; display: block; }
+.nt-img { width: 100%; height: 100%; display: block; background: var(--nt-card-soft); }
+/* 第二轮 mp-16：图片加载失败占位（与 .nt-img 同尺寸，格子固定 280rpx，布局不变） */
+.nt-img--fail {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22rpx; color: var(--nt-ink-2); background: var(--nt-card-soft);
+}
 .nt-img-cap {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 8rpx 12rpx; font-size: 20rpx;
   color: #FFFFFF; background: linear-gradient(transparent, rgba(30, 40, 35, .55));

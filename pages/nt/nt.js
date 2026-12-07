@@ -500,7 +500,7 @@ Page(shareflow.install({
     syncText: '',
     briefDate: '',
     cloudEnabled: false,
-    // 兼容旧字段（旧回归脚本/工具读取 autoList；新代码以 cards / expiredCards 为准）
+    // 兼容旧字段（旧回归脚本/工具读取 autoList）；2026-11-30 起不再随筛选下发，唯一渲染源是 cards
     autoList: [],
     cards: [],
     expiredCards: [],
@@ -589,12 +589,14 @@ Page(shareflow.install({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     this._done = doneMap();
     this._remind = remindMap();
     this.setData({ cloudEnabled: cloud.isEnabled(), isAdmin: identity.isAdmin() });
-    // 需求 16：进页强制拉一次 marks（绕过 2min TTL）——通知「已处理」跨端状态立即生效
-    cloud.marksPull(true).catch(function () { /* 离线保留本机状态 */ });
+    // 需求 16 / 第二轮 mp-04：切页不再每次强拉 marks（index↔nt 频繁切换 = 每次 1 个 GET）。
+    // 改为 30s TTL 条件请求：TTL 内复用内存中刚拉到的「已处理」状态；最多延迟 30s。
+    // 下拉刷新（onPullDownRefresh）/ onCloudSync / 回前台（app.onShow）仍强制拉，即时性兜底不变。
+    if (!cloud.marksFresh(30000)) cloud.marksPull(true).catch(function () { /* 离线保留本机状态 */ });
     this.pull();
   },
   onPullDownRefresh() {
@@ -840,11 +842,14 @@ Page(shareflow.install({
     const viewCards = filter === 'latest' ? latestCards : active;
     const listCount = filter === 'longterm' ? longtermCards.length : viewCards.length;
 
-    this.setData({
+    // 2026-11-30 性能（审计 mp-09）：autoList 是 cards 的历史别名，唯一渲染源是 cards；
+    // 以前两个字段都下发同一份大数组，导致筛选/展开/同步时主列表体积翻倍。这里只下发 cards。
+    // （旧字段 autoList 仍保留在 data 初始值里供旧工具读取，不再更新。）
+    // 第二轮（mp-09 补完）：按 util.diffPatch 只下发真正变化的顶层字段——筛选/展开/勾选/同步时
+    // 5 个卡片数组经常内容未变（只是重新算出等值数组），不再把整份大数组重复过 setData 桥。
+    const nextData = {
       filter: filter,
       cardKey: cardKey,
-      // 兼容旧字段：当前筛选下的主列表（已过期筛选时即过期列表）
-      autoList: viewCards,
       cards: viewCards,
       longtermCards: longtermCards,
       longtermCount: longtermEntries.length,
@@ -860,7 +865,9 @@ Page(shareflow.install({
       listCount: listCount,
       emptyTitle: empt.title,
       emptyText: empt.text
-    });
+    };
+    const patch = util.diffPatch(this.data, nextData);
+    if (patch) this.setData(patch);
 
     // 自动展开的卡片：按需把图片转成本地临时文件（避免 base64 塞进 setData）。
     // 2026-11-17：只自动拉前 AUTO_IMG_CARDS 张「有图片」的卡（不是前 N 张卡），保证列表里能看到图；
@@ -993,6 +1000,17 @@ Page(shareflow.install({
       this._loadingImgs[gid] = false;
       return [];
     });
+  },
+  // 第二轮 mp-16：通知卡 <image> 加载失败（网络图失败 / 本地临时文件被系统清理）→ 标记该图并渲染
+  // 同尺寸占位块（.nt-img--fail），不改变网格布局；同一张图只降级一次，不重复 setData。
+  imgError(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
+    const gid = String(ds.gid || '');
+    const i = Number(ds.i);
+    const imgs = this._imgs && this._imgs[gid];
+    if (!gid || !imgs || !imgs[i] || imgs[i].failed) return;
+    imgs[i].failed = true;
+    this.patchCard(gid, { imgs: imgs.slice() });   // 浅拷贝下发，_imgs 缓存与视图共享同一批 path
   },
   patchCard(gid, patch) {
     const lists = [

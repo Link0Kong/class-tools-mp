@@ -82,7 +82,7 @@ Page(shareflow.install({
       return;
     }
     this.setData({ th: util.nativeTheme() });
-    try { store.reload(); } catch (e) { /* ignore */ }
+    try { store.reloadSoft(); } catch (e) { /* ignore */ }
     try { roster.migrate(); } catch (e) { /* 旧自定义名单迁移失败不阻塞页面 */ }
     this.applyAgentHandoff();
     if (this._first) {
@@ -134,7 +134,7 @@ Page(shareflow.install({
   // 云端 userdata 应用后重绘：只重读「参数 + 参与名单 + 名称映射」，不重置进行中的抽签结果（契约 §5.4）
   onCloudSync() {
     try {
-      store.reload();
+      store.reloadSoft();
       const dr = store.get().draw || {};
       const info = roster.summary('draw', 8);
       this.setData({

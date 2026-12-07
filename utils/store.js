@@ -59,6 +59,14 @@ const DEF = {
 };
 
 let cache = null;
+// 2026-11-30 性能（审计 mp-05/mp-11）：
+//   · cacheRaw = 内存 cache 对应的最近一次读/写的 storage 原串：reload() 时只读原串做字符串比较，
+//     内容未变就复用已解析对象，省掉整包 JSON.parse + mkD() 归一（百 KB 级主数据每次切页都省）。
+//   · 外部直接写 storage（测试 / 其它端遗留写法）原串会变 → 自动回退到完整重读，语义与旧实现一致。
+//   · save/saveQuiet 内容未变时跳过写盘（避免 refresh 流程里的重复整包写），写失败给出一次提示。
+let cacheRaw = null;
+let cachedKey = '';
+let _writeFailAt = 0;
 
 // 读取：兼容「JSON 字符串」与「已解析对象」两种历史写法
 function readKey(k) {
@@ -69,8 +77,28 @@ function readKey(k) {
     return v;
   } catch (e) { return null; }
 }
+// 读取 storage 原串（不解析）：用于 reload 的「内容未变」快速判断
+function readRaw(k) {
+  try {
+    const v = wx.getStorageSync(k);
+    if (v === '' || v === null || v === undefined) return '';
+    if (typeof v === 'string') return v;
+    try { return JSON.stringify(v); } catch (e) { return null; }
+  } catch (e) { return null; }
+}
+function notifyWriteFail() {
+  const now = Date.now();
+  if (now - _writeFailAt < 30000) return;
+  _writeFailAt = now;
+  try {
+    wx.showToast({ title: '本机存储空间不足，最近改动可能未保存', icon: 'none', duration: 2200 });
+  } catch (e) { /* 静默：提示失败不影响主流程 */ }
+}
+function writeRaw(k, raw) {
+  try { wx.setStorageSync(k, raw); return true; } catch (e) { notifyWriteFail(); return false; }
+}
 function writeKey(k, v) {
-  try { wx.setStorageSync(k, JSON.stringify(v)); return true; } catch (e) { return false; }
+  try { wx.setStorageSync(k, JSON.stringify(v)); return true; } catch (e) { notifyWriteFail(); return false; }
 }
 
 // 座号数组归一：去掉非整数 / <1 / 重复，升序排列（名单选择只认班级名单座号）
@@ -225,25 +253,53 @@ function loadRaw() {
   const pending = Array.isArray(old.markPend) ? old.markPend.filter(p => p && p.seat === sid) : [];
   return { markPend: pending, task: taskOwner === sid ? old.task : null };
 }
-let cachedKey;
 function get() {
   const key = keyFor(KEY);
-  if (!cache || cachedKey !== key) { cachedKey = key; cache = mkD(loadRaw()); }
+  if (!cache || cachedKey !== key) {
+    cachedKey = key;
+    cache = mkD(loadRaw());
+    cacheRaw = readRaw(key);
+  }
   return cache;
 }
 // 保存本机数据后触发「用户数据 sync 脏检测」（CONTRACT §5.2）：
 //   * 延迟 require cloud.js：避免 store ↔ cloud 循环依赖，也避免 app 启动早期就把云端模块拉起来；
 //   * try/catch + cloud 内部再判（未登录 / 未配置 / cloudOff / 无基线时直接返回），本机保存永不受影响。
+function persist() {
+  const key = keyFor(KEY);
+  let raw = null;
+  try { raw = JSON.stringify(get()); } catch (e) { return false; }
+  if (raw === cacheRaw) return true;          // 内容未变：不重复写盘（审计 mp-11）
+  const ok = writeRaw(key, raw);
+  if (ok) cacheRaw = raw;
+  return ok;
+}
 function save() {
-  const ok = writeKey(keyFor(KEY), get());
+  const ok = persist();
   try { require('./cloud.js').udTouch(); } catch (e) { /* 同步脏检测失败不影响本机保存 */ }
   return ok;
 }
 // 只落本机、不触发 userdata v6 脏检测（任务只走独立 taskdata 表；避免无意义 UD 推送）
 function saveQuiet() {
-  return writeKey(keyFor(KEY), get());
+  return persist();
 }
-function reload() { cache = null; return get(); }
+// reload()：强制从 storage 重读并 mkD 归一（保留旧语义：外部写过/需要修复脏数据时调用）。
+function reload() {
+  cache = null;
+  cacheRaw = null;
+  cachedKey = '';
+  return get();
+}
+// reloadSoft()：页面 onShow 用。只读一次 storage 原串做比较——内容未变就复用内存对象
+// （审计 mp-05：省掉百 KB 级 JSON.parse + mkD 归一）；外部改过 storage 时自动回退完整重读。
+function reloadSoft() {
+  const key = keyFor(KEY);
+  if (cache && cachedKey === key) {
+    const raw = readRaw(key);
+    if (raw !== null && raw === cacheRaw) return cache;
+  }
+  return reload();
+}
 let localGeneration = 0;
 function localRevision() { return localGeneration; }
 function reset() {
@@ -261,5 +317,5 @@ function reset() {
 module.exports = {
   localRevision, keyFor, readLegacy,
   get KEY() { return keyFor(KEY); }, OLDKEY, DEF, mkD, readKey, writeKey, normSeats, normRemind, normLow, normTtLocal,
-  get, save, saveQuiet, reload, reset
+  get, save, saveQuiet, reload, reloadSoft, reset
 };

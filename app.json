@@ -14,12 +14,10 @@
     "pages/nt/nt",
     "pages/ft/ft",
     "pages/fttable/fttable",
-    "pages/fb/fb",
     "pages/ug/ug",
     "pages/all/all",
     "pages/roll/roll",
     "pages/committee/committee",
-    "pages/stats/stats",
     "pages/power/power",
     "pages/water/water",
     "pages/drawrec/drawrec"
@@ -66,6 +64,20 @@
       "pages": [
         "map"
       ]
+    },
+    {
+      "root": "pages/stats",
+      "name": "stats",
+      "pages": [
+        "stats"
+      ]
+    },
+    {
+      "root": "pages/fb",
+      "name": "fb",
+      "pages": [
+        "fb"
+      ]
     }
   ],
   "window": {
@@ -107,5 +119,15 @@
   "darkmode": true,
   "themeLocation": "theme.json",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "preloadRule": {
+    "pages/index/index": {
+      "network": "wifi",
+      "packages": ["map"]
+    },
+    "pages/tt/tt": {
+      "network": "wifi",
+      "packages": ["map"]
+    }
+  }
 }

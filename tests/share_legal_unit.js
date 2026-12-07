@@ -89,11 +89,23 @@ async function run(outerTest) {
       assert.ok(sub.indexOf(p) >= 0, p + ' 应在分包');
       assert.strictEqual(main.indexOf(p), -1, p + ' 不应在主包');
     });
+    // 2026-11-30 第三轮 mp-17：低频且离线不可用的网络依赖页（访问统计仅管理员 / 反馈需联网提交）迁入
+    // 独立分包，root=页面自身目录，因此页面路径（路由/分享/深链）保持 /pages/<name>/<name> 不变。
+    ['pages/stats/stats', 'pages/fb/fb'].forEach(function (p) {
+      assert.ok(sub.indexOf(p) >= 0, p + ' 应在分包（mp-17，路由不变）');
+      assert.strictEqual(main.indexOf(p), -1, p + ' 不应在主包（mp-17）');
+    });
+    // 其余低频页（ug/ft/fttable/committee/roll/legal/data/drawrec）暂留主包：离线首开可用性或契约测试锁定。
+    ['pages/ug/ug', 'pages/ft/ft', 'pages/fttable/fttable', 'pages/committee/committee', 'pages/roll/roll'].forEach(function (p) {
+      assert.ok(main.indexOf(p) >= 0, p + ' 暂留主包（离线首开保证，mp-17 deferred）');
+    });
     const roots = (app.subPackages || []).map(function (sp) { return String(sp.root).replace(/\/$/, ''); });
     const names = (app.subPackages || []).map(function (sp) { return sp.name; }).filter(Boolean);
-    assert.strictEqual(app.preloadRule, undefined,
-      'preloadRule 已移除：打开工具页不再后台下载 PPT 分包（2026-11-19 性能）');
-    const rules = app.preloadRule || {};
+    // 2026-11-19 结论保留：不做 PPT 预下载（避免工具页后台下载 PPT 分包抢首屏带宽）；
+    // 2026-11-30 性能审计 mp-01：仅对地图分包（147 KB、从课表/工作台高频进入）做 wifi 预下载。
+    const pre = app.preloadRule || {};
+    assert.ok(!JSON.stringify(pre).match(/"ppt"/), 'preloadRule 不得预下载 PPT 分包（2026-11-19 性能）');
+    const rules = pre;
     Object.keys(rules).forEach(function (key) {
       assert.ok(main.concat(sub).indexOf(key) >= 0, 'preloadRule key 未注册：' + key);
       (rules[key].packages || []).forEach(function (pkg) {
