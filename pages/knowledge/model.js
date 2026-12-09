@@ -5,12 +5,32 @@ function svgImage(source) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
 }
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
+const chartColors = ['#2f6b4f','#b86b3d','#4e7fa8','#8b6aa8','#c39b3a','#4a8c8c','#a95656','#6b7f45'];
+function chartValue(v) {
+  if (Array.isArray(v)) return v.join('，');
+  return v === null || v === undefined || v === '' ? '—' : String(v);
+}
 function chartRows(chart) {
-  return (chart.series || []).map(s => {
+  const labels = chart.labels || [];
+  return (chart.series || []).map((s, index) => {
     const values = s.values || [];
-    const peak = Math.max(1, ...values.filter(Number.isFinite).map(Math.abs));
-    return {name:s.name, points:values.slice(0,50).map((v,i) => ({label:(chart.labels || [])[i] || String(i+1),
-      value:Array.isArray(v) ? v.join('，') : String(v), width: Number.isFinite(v) ? Math.abs(v)/peak*95 : 0})), more:values.length>50};
+    const numeric = values.map(v => Array.isArray(v) ? Number(v[v.length - 1]) : Number(v));
+    const peak = Math.max(1, ...numeric.filter(Number.isFinite).map(Math.abs));
+    return {
+      name: s.name || ('系列 ' + (index + 1)),
+      color: chartColors[index % chartColors.length],
+      open: true,
+      points: values.slice(0, 50).map((v, i) => {
+        const n = numeric[i];
+        return {
+          label: labels[i] || String(i + 1),
+          value: chartValue(v),
+          width: Number.isFinite(n) ? Math.max(2, Math.abs(n) / peak * 100) : 0,
+          negative: Number.isFinite(n) && n < 0,
+        };
+      }),
+      more: values.length > 50,
+    };
   });
 }
 function lab(props, values, light = true) {
@@ -117,7 +137,7 @@ function model(block,dark=false) {
       case 'svg': { const image=svgImage(props.source); return image ? {...base,image} : {...base,kind:'fallback'}; }
       case 'code': case 'label': return {...base,text:props.source};
       case 'data-table': return {...base,table:{columns:props.columns,rows:props.rows.slice(0,50)},remaining:Math.max(0,props.rows.length-50)};
-      case 'chart': return {...base,series:chartRows(props),source:props.source||''};
+      case 'chart': return {...base,series:chartRows(props),chartKind:props.kind,xLabel:props.xLabel||'',yLabel:props.yLabel||'',source:props.source||''};
       case 'steps': case 'animation': case 'code-trace': return {...base,step:sequenceStep(props.steps[0]),stepIndex:0,count:props.steps.length,source:props.source||''};
       case 'quiz': return {...base,questions:props.questions.map(q=>({prompt:q.prompt,kind:q.kind,choices:q.choices || (q.kind==='boolean'?['是','否']:[]),hints:q.hints||[],hint:0,feedback:'',explanation:'',selection:[]}))};
       case 'interactive': case 'controls': case 'geometry': case 'function': {

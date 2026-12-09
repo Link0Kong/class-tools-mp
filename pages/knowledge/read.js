@@ -160,6 +160,11 @@ Page({
     } catch { wx.showToast({title:'参数超出模型范围',icon:'none'}); }
   },
   reset(e) {const i=e.currentTarget.dataset.i;this.setData({['blocks['+i+']']:reader.model(this.pages[i],/dark/.test(this.data.themeClass||''))});},
+  toggleChartSeries(e) {
+    const {i,s}=e.currentTarget.dataset;
+    const series=this.data.blocks[i].series[Number(s)];
+    if(series)this.setData({['blocks['+i+'].series['+s+'].open']:series.open===false});
+  },
   copy() {wx.setClipboardData({data:api.ORIGIN+'/knowledge/?'+api.query({article:this.id,share:this.share})});},
   onAddToFavorites() {return {title:this.publicTitle||this.data.title||'班级工具 · 知识文章', query:'id='+encodeURIComponent(this.id) + (this.share?'&share='+encodeURIComponent(this.share):'')};},
   onShareAppMessage() {return shareMenu.message({title:this.publicTitle||'班级工具 · 知识文章',path:'/pages/knowledge/read',query:{id:this.id,share:this.share}});},

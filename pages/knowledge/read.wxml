@@ -29,10 +29,28 @@
       <text wx:elif="{{item.kind==='code'||item.kind==='label'}}" selectable class="{{item.kind==='code'?'code':'heading'}}">{{item.text}}</text>
       <block wx:elif="{{item.kind==='data-table'}}"><template is="table" data="{{table:item.table}}"/><text wx:if="{{item.remaining}}" class="meta">另有 {{item.remaining}} 行，可在完整阅读器查看。</text></block>
       <block wx:elif="{{item.kind==='chart'}}">
-        <view wx:for="{{item.series}}" wx:for-item="series" wx:key="name"><text class="heading">{{series.name}}</text>
-          <view wx:for="{{series.points}}" wx:for-item="point" wx:key="index" class="point"><text>{{point.label}}　{{point.value}}</text><view class="bar" style="width:{{point.width}}%"></view></view>
-          <text wx:if="{{series.more}}" class="meta">这里只列出前 50 个值。</text></view>
-        <text wx:if="{{item.source}}" class="meta">{{item.source}}</text>
+        <view class="chart-card">
+          <view class="chart-head">
+            <text class="chart-axis">{{item.yLabel||'数值'}}</text>
+            <text wx:if="{{item.xLabel}}" class="meta">横轴 · {{item.xLabel}}</text>
+          </view>
+          <view wx:for="{{item.series}}" wx:for-item="series" wx:for-index="s" wx:key="name" class="chart-series">
+            <view class="chart-series-head" data-i="{{i}}" data-s="{{s}}" bindtap="toggleChartSeries" role="button" aria-label="{{series.name}} {{series.open===false?'展开':'收起'}}">
+              <view class="chart-dot" style="background:{{series.color}}"></view>
+              <text class="heading">{{series.name}}</text>
+              <text class="meta">{{series.open===false?'展开':'收起'}}</text>
+            </view>
+            <block wx:if="{{series.open!==false}}">
+              <view wx:for="{{series.points}}" wx:for-item="point" wx:key="label" class="chart-point">
+                <text class="chart-label">{{point.label}}</text>
+                <view class="chart-track"><view class="chart-bar {{point.negative?'negative':''}}" style="width:{{point.width}}%;background:{{series.color}}"></view></view>
+                <text class="chart-value">{{point.value}}</text>
+              </view>
+            </block>
+            <text wx:if="{{series.more}}" class="meta">这里只列出前 50 个值。</text>
+          </view>
+          <text wx:if="{{item.source}}" class="meta">{{item.source}}</text>
+        </view>
       </block>
       <block wx:elif="{{item.kind==='steps'||item.kind==='animation'||item.kind==='code-trace'}}">
         <text wx:if="{{item.source}}" selectable class="code">{{item.source}}</text><text class="heading">{{item.step.title}}</text>
