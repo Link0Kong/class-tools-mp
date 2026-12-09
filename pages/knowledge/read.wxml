@@ -46,7 +46,7 @@
       <block wx:elif="{{item.kind==='lab'}}">
         <image wx:if="{{item.image}}" class="figure" src="{{item.image}}" mode="widthFix" aria-label="{{item.caption}}"/>
         <view wx:for="{{item.controls}}" wx:for-item="ctrl" wx:for-index="c" wx:key="key"><text>{{ctrl.label}}　{{ctrl.selected}}</text>
-          <slider wx:if="{{ctrl.kind==='range'}}" min="{{ctrl.min}}" max="{{ctrl.max}}" step="{{ctrl.step}}" value="{{ctrl.selected}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"/>
+          <slider wx:if="{{ctrl.kind==='range'}}" min="{{ctrl.min}}" max="{{ctrl.max}}" step="{{ctrl.step}}" value="{{ctrl.selected}}" activeColor="#5E8F87" backgroundColor="#DDE5E0" block-color="#5E8F87" block-size="22" data-i="{{i}}" data-c="{{c}}" bindchanging="change" bindchange="change"/>
           <switch wx:elif="{{ctrl.kind==='switch'}}" checked="{{ctrl.selected}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"/>
           <picker wx:elif="{{ctrl.options && ctrl.kind!=='multi'}}" range="{{ctrl.options}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"><view class="field">选择{{ctrl.label}}</view></picker>
           <input wx:elif="{{ctrl.kind==='number'||ctrl.kind==='text'}}" class="field" value="{{ctrl.selected}}" type="{{ctrl.kind==='number'?'digit':'text'}}" data-i="{{i}}" data-c="{{c}}" bindblur="change"/>
