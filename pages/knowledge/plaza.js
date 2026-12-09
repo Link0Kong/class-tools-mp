@@ -44,6 +44,14 @@ Page({
     this.visible = true;
     if (!identity.ensure()) return;
     share.enable();
+    if (this.pageToken && this.pageToken !== identity.token()) {
+      this.pageToken = identity.token();
+      this.pendingScroll = 0;
+      this.dropCovers();
+      this.setData({items: [], total: 0, covers: {}, loading: true, error: ''});
+      this.load(false);
+      return;
+    }
     if (this.data.items.length) {
       this.resumeCovers();
       if (this.pendingScroll) {
