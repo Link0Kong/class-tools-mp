@@ -3,6 +3,23 @@ const identity = require('../../utils/identity');
 const share = require('../../utils/share');
 const PlazaCovers = require('./covers');
 
+function openArticle(url) {
+  wx.navigateTo({
+    url,
+    fail(err) {
+      const message = String((err && err.errMsg) || '');
+      if (/limit|exceed|10 page|page limit/i.test(message)) {
+        wx.redirectTo({
+          url,
+          fail() { wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }); }
+        });
+        return;
+      }
+      wx.showToast({ title: '页面打开失败，请检查网络后重试', icon: 'none' });
+    }
+  });
+}
+
 Page({
   data: { q: '', view: 'latest', items: [], covers:{}, total: 0, loading: true, error: '', skeletons:[1,2,3,4],
     views: [{key:'latest',label:'最新'}, {key:'recommended',label:'推荐'}, {key:'popular',label:'热门'},
@@ -23,11 +40,35 @@ Page({
     };
     wx.onNetworkStatusChange(this.onNetwork);
   },
-  onShow() { this.visible = true; if (identity.ensure()) { share.enable(); this.load(false); } },
-  onHide() { this.pendingScroll = this.scrollTop || 0; this.visible = false; clearTimeout(this.searchTimer); this.generation++;this.dropCovers();this.setData({items:[],total:0}); },
+  onShow() {
+    this.visible = true;
+    if (!identity.ensure()) return;
+    share.enable();
+    if (this.data.items.length) {
+      this.resumeCovers();
+      if (this.pendingScroll) {
+        const y = this.pendingScroll;
+        this.pendingScroll = 0;
+        wx.nextTick(() => wx.pageScrollTo({ scrollTop: y, duration: 0 }));
+      }
+      return;
+    }
+    this.load(false);
+  },
+  onHide() {
+    this.pendingScroll = this.scrollTop || 0;
+    this.visible = false;
+    clearTimeout(this.searchTimer);
+    this.generation++;
+    this.dropCovers();
+  },
   onUnload() {this.onHide();this.offSession();wx.offNetworkStatusChange(this.onNetwork);},
   onPageScroll(e) { this.scrollTop = e.scrollTop; },
   dropCovers() {if(this.coverSession)this.coverSession.close();this.coverSession=null;this.setData({covers:{}});},
+  resumeCovers() {
+    if (!this.coverSession) this.coverSession = new PlazaCovers(this);
+    this.data.items.forEach((item, index) => this.coverSession.observe(item, index));
+  },
   onPullDownRefresh() { this.pendingScroll = 0; this.scrollTop = 0; this.load(false).finally(() => wx.stopPullDownRefresh()); },
   onReachBottom() { if (!this.data.loading && this.data.items.length < this.data.total) this.load(true); },
   search(e) {
@@ -54,7 +95,10 @@ Page({
         });
       }
     } catch (err) {
-      if (this.visible && this.generation === generation) this.setData({error:err.message});
+      if (this.visible && this.generation === generation) {
+        if (err.status === 401) { identity.onAuthExpired(); return; }
+        this.setData({error:err.message});
+      }
     } finally {
       if (this.visible && this.generation === generation) this.setData({loading:false});
     }
@@ -62,7 +106,7 @@ Page({
   retry() { this.load(false); },
   open(e) {
     const id = e.currentTarget.dataset.id;
-    if (api.ID.test(id)) wx.navigateTo({url:'/pages/knowledge/read?id=' + encodeURIComponent(id)});
+    if (api.ID.test(id)) openArticle('/pages/knowledge/read?id=' + encodeURIComponent(id));
   },
   onAddToFavorites() {return {title:'班级工具 · 知识广场'};},
   onShareAppMessage() { return share.message({title:'班级工具 · 知识广场',path:'/pages/knowledge/plaza'}); }

@@ -64,7 +64,10 @@ Page({
       this.nextBlocks();
       if(identity.token()) api.request(this.articlePath('/read'),'POST',{progress:0}).catch(()=>{});
     } catch(err) {
-      if (this.visible && this.epoch===generation) this.setData({loading:false,error:err.message});
+      if (this.visible && this.epoch===generation) {
+        if (err.status === 401) { identity.onAuthExpired(); return; }
+        this.setData({loading:false,error:err.message});
+      }
     }
   },
   nextBlocks() {
@@ -97,7 +100,8 @@ Page({
       await api.request(this.articlePath('/bookmark'),'PUT',{enabled});
       if(this.visible && this.epoch===epoch)this.setData({bookmarked:enabled});
     } catch(e) {if(this.visible && this.epoch===epoch) {
-      if([401,403,404].includes(e.status))this.deny(e.message);
+      if(e.status===401){identity.onAuthExpired();return;}
+      if([403,404].includes(e.status))this.deny(e.message);
       else wx.showToast({title:e.message,icon:'none'});
     }}
     finally {if(this.visible && this.epoch===epoch)this.setData({busy:false});}

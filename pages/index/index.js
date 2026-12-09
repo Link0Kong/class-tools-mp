@@ -466,11 +466,11 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     if (!url) return;
     if (tab) wx.switchTab({ url: url });
-    else wx.navigateTo({ url: url });
+    else tools.openPage(url);
   },
-  goTT() { wx.navigateTo({ url: '/pages/tt/tt' }); },
-  goTask() { wx.navigateTo({ url: '/pages/task/task' }); },
-  goNT() { wx.navigateTo({ url: '/pages/nt/nt' }); },
+  goTT() { tools.openPage('/pages/tt/tt'); },
+  goTask() { tools.openPage('/pages/task/task'); },
+  goNT() { tools.openPage('/pages/nt/nt'); },
   goMe() { wx.switchTab({ url: '/pages/me/me' }); },
   goAll() { wx.switchTab({ url: '/pages/all/all' }); },
   onPageScroll(e) { scrollmem.onScroll(this, e); },

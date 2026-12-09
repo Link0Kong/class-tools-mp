@@ -88,6 +88,40 @@ function toolOf(key) {
 function isHidden(key) { return HIDDEN.indexOf(key) >= 0; }
 function visible(t) { return !!t && !isHidden(t.key); }
 
+// 原生页面栈最多 10 层；连续打开文章/工具时 navigateTo 会静默失败。
+// 达到上限或分包尚未就绪时给出可见反馈，栈满则用 redirectTo 继续。
+function openPage(url) {
+  const navigate = () => wx.navigateTo({
+    url: url,
+    fail(err) {
+      const message = String((err && err.errMsg) || '');
+      if (/limit|exceed|10 page|page limit/i.test(message)) {
+        wx.redirectTo({
+          url: url,
+          fail() { wx.showToast({ title: '页面打开失败，请重试', icon: 'none' }); }
+        });
+        return;
+      }
+      wx.showToast({ title: '页面打开失败，请检查网络后重试', icon: 'none' });
+    }
+  });
+  // 知识工坊是独立分包；显式预下载后再导航，避免弱网/首次打开时
+  // 在 navigateTo 的包下载阶段超时而没有可见反馈。
+  if (/^\/pages\/knowledge\//.test(url) && typeof wx.preloadSubpackage === 'function') {
+    wx.showLoading({ title: '正在打开知识工坊', mask: true });
+    let done = false;
+    const next = () => {
+      if (done) return;
+      done = true;
+      wx.hideLoading();
+      navigate();
+    };
+    wx.preloadSubpackage({ name: 'knowledge', complete: next });
+    return;
+  }
+  navigate();
+}
+
 // 可见工具即可进入目录 / 首页勾选 / 使用说明。
 function entryAllowed(t) {
   return visible(t);
@@ -302,5 +336,5 @@ module.exports = {
   normalizeToolOrder: normalizeToolOrder, migrateLegacy: migrateLegacy,
   toolOrder: toolOrder, setToolOrder: setToolOrder, moveTool: moveTool,
   isHome: isHome, setHomeTool: setHomeTool, toggleHome: toggleHome,
-  homeList: homeList, quickList: quickList, catalog: catalog
+  homeList: homeList, quickList: quickList, catalog: catalog, openPage: openPage
 };

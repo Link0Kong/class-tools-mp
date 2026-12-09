@@ -165,7 +165,7 @@ Page({
     const t = tools.toolOf(key);
     if (!t) return;
     if (t.tab) wx.switchTab({ url: t.url });
-    else wx.navigateTo({ url: t.url });
+    else tools.openPage(t.url);
   },
 
   // 编辑模式内切换首页快捷：勾满 4 个再点第 5 个 → toast「最多选 4 个」且状态不变

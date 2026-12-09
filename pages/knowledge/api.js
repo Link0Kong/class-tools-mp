@@ -14,18 +14,33 @@ function query(fields) {
     .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(fields[k])).join('&');
 }
 
-function request(path, method = 'GET', data) {
+function request(path, method = 'GET', data, retry) {
   const token = identity.token();
-  return new Promise((resolve, reject) => wx.request({
-    url: ORIGIN + '/knowledge-api/' + path, method, data, timeout: 15000,
-    header: Object.assign({ Accept: 'application/json', 'Cache-Control': 'no-store' }, token ? { 'X-Class-Token': token } : {}),
-    success(r) {
-      if (identity.token() !== token) { reject(new Error('账号已切换，请重试')); return; }
-      if (r.statusCode >= 200 && r.statusCode < 300 && r.data && typeof r.data === 'object') resolve(r.data);
-      else reject(responseError(r.statusCode,r.data && r.data.error && r.data.error.message));
-    },
-    fail() { reject(new Error('连接失败，请检查网络后重试')); }
-  }));
+  const left = retry === undefined ? (method === 'GET' ? 1 : 0) : retry;
+  return new Promise((resolve, reject) => {
+    const retryLater = (error) => {
+      if (left > 0 && identity.token() === token) {
+        setTimeout(() => request(path, method, data, left - 1).then(resolve, reject), 260);
+        return;
+      }
+      reject(error);
+    };
+    wx.request({
+      url: ORIGIN + '/knowledge-api/' + path, method, data, timeout: 15000,
+      header: Object.assign({ Accept: 'application/json', 'Cache-Control': 'no-store' }, token ? { 'X-Class-Token': token } : {}),
+      success(r) {
+        if (identity.token() !== token) { reject(new Error('账号已切换，请重试')); return; }
+        if (r.statusCode >= 200 && r.statusCode < 300 && r.data && typeof r.data === 'object') {
+          resolve(r.data);
+          return;
+        }
+        const error = responseError(r.statusCode, r.data && r.data.error && r.data.error.message);
+        if (r.statusCode >= 500 || r.statusCode === 408 || r.statusCode === 429) retryLater(error);
+        else reject(error);
+      },
+      fail() { retryLater(new Error('连接失败，请检查网络后重试')); }
+    });
+  });
 }
 function imageRequest(path, register) {
   const token=identity.token();
