@@ -5,7 +5,14 @@
   </scroll-view>
 </template>
 <view class="studio {{themeClass}}">
-  <view wx:if="{{loading}}">正在读取文章…</view>
+  <view wx:if="{{loading}}" class="skeleton-read" aria-label="正在读取文章">
+    <view class="bar title"></view>
+    <view class="bar line"></view>
+    <view class="bar line"></view>
+    <view class="bar line short"></view>
+    <view class="bar block"></view>
+    <view class="bar block tall"></view>
+  </view>
   <view wx:elif="{{error}}">{{error}}<button bindtap="load">重试</button></view>
   <block wx:else>
     <text class="article-title">{{title}}</text><text class="meta">{{byline}}</text>

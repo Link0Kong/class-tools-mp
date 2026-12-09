@@ -1,2 +1,11 @@
-.studio{padding:28rpx 32rpx 84rpx;color:var(--md-on-surface);line-height:1.65;overflow-wrap:anywhere}
+.studio{padding:28rpx 32rpx calc(84rpx + env(safe-area-inset-bottom));color:var(--md-on-surface);line-height:1.65;overflow-wrap:anywhere}
 .studio button{white-space:normal}
+.skeleton .bar{height:24rpx;border-radius:12rpx;background:linear-gradient(90deg,var(--md-surface-container-high) 25%,var(--md-surface-container-lowest) 50%,var(--md-surface-container-high) 75%);background-size:220% 100%;animation:ks-shimmer 1.4s ease-in-out infinite}
+.skeleton .line{height:20rpx;margin-top:14rpx;border-radius:10rpx}
+.skeleton .line.short{width:46%}
+@keyframes ks-shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
+@media (prefers-reduced-motion: reduce){.skeleton .bar{animation:none}}
+@media (min-width: 700px){
+  .studio{max-width:960rpx;margin:0 auto;padding-left:48rpx;padding-right:48rpx}
+}
+

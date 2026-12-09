@@ -92,6 +92,7 @@ Page({
   async bookmark() {
     if(this.data.busy||!identity.ensure())return;
     const epoch=this.epoch, enabled=!this.data.bookmarked;this.setData({busy:true});
+    try { wx.vibrateShort({type:'light'}); } catch (_) {}
     try {
       await api.request(this.articlePath('/bookmark'),'PUT',{enabled});
       if(this.visible && this.epoch===epoch)this.setData({bookmarked:enabled});
@@ -156,6 +157,7 @@ Page({
   },
   reset(e) {const i=e.currentTarget.dataset.i;this.setData({['blocks['+i+']']:reader.model(this.pages[i],/dark/.test(this.data.themeClass||''))});},
   copy() {wx.setClipboardData({data:api.ORIGIN+'/knowledge/?'+api.query({article:this.id,share:this.share})});},
+  onAddToFavorites() {return {title:this.publicTitle||this.data.title||'班级工具 · 知识文章', query:'id='+encodeURIComponent(this.id) + (this.share?'&share='+encodeURIComponent(this.share):'')};},
   onShareAppMessage() {return shareMenu.message({title:this.publicTitle||'班级工具 · 知识文章',path:'/pages/knowledge/read',query:{id:this.id,share:this.share}});},
   onShareTimeline() {return shareMenu.timeline({title:this.publicTitle||'班级工具 · 知识文章',query:{id:this.id,share:this.share}});}
 });
