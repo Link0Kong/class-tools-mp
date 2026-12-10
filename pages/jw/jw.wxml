@@ -2,20 +2,37 @@
 <view class="page jw {{themeClass}}">
   <view class="panel">
     <text class="title">我的教务</text>
-    <text class="muted copy">用当前班级账号对应的学校密码查询。校园网代理读取你的课表、成绩、考试、选课、公告和培养记录，结果可在十分钟内取回。</text>
+    <text class="muted copy">输入当前班级账号对应的教务密码，查看本人学业记录。查询结果可在十分钟内取回。</text>
     <input password maxlength="128" value="{{pwd}}" bindinput="setPassword" placeholder="教务密码" bindconfirm="submit" />
     <button class="action" disabled="{{busy}}" loading="{{busy}}" bindtap="submit">查询我的教务</button>
-    <view class="links"><button size="mini" bindtap="timetable">打开课表</button><button size="mini" bindtap="official">复制学校办理网址</button></view>
+    <view class="links"><button id="jwTimetable" size="mini" bindtap="timetable">打开课表</button><button size="mini" bindtap="official">复制学校办理网址</button></view>
     <text class="copy" wx:if="{{message}}">{{message}}</text>
   </view>
-  <view class="panel" wx:if="{{titles.length}}">
-    <view class="tabs"><button wx:for="{{titles}}" wx:key="*this" size="mini" class="{{index===selected?'chosen':''}}" data-i="{{index}}" bindtap="select">{{item}}</button></view>
-    <text class="title">{{titles[selected]}}</text><text class="copy" wx:if="{{summary}}">{{summary}}</text>
+  <view class="panel" wx:if="{{cards.length && selected < 0}}">
+    <text class="title">学业概览</text>
+    <view wx:if="{{agenda.length}}"><text class="subhead">近期安排</text>
+      <button class="event" wx:for="{{agenda}}" wx:key="key" data-i="{{item.index}}" bindtap="select">
+        <text class="muted">{{item.when}}</text><text class="strong">{{item.title}}</text><text>{{item.detail}}</text>
+      </button>
+    </view>
+    <view class="catalog"><button wx:for="{{cards}}" wx:key="id" data-i="{{item.index}}" bindtap="select">
+      <text class="strong">{{item.title}}</text><text class="muted">{{item.status}}</text>
+    </button></view>
+  </view>
+  <view class="panel" wx:if="{{selected >= 0}}">
+    <button class="back" size="mini" bindtap="overview">返回学业概览</button>
+    <text class="title">{{title}}</text>
+    <picker wx:if="{{terms.length > 1}}" range="{{terms}}" value="{{termIndex}}" bindchange="chooseTerm"><view class="term">学期 · {{terms[termIndex]}} ▾</view></picker>
+    <text class="copy" wx:if="{{summary}}">{{summary}}</text>
     <text class="muted copy" wx:if="{{note}}">{{note}}</text>
-    <view class="band" wx:for="{{bars}}" wx:key="label"><text>{{item.label}}</text><progress percent="{{item.percent}}" stroke-width="6" activeColor="#4e9082"/><text>{{item.count}}</text></view>
+    <view class="metrics"><view wx:for="{{metrics}}" wx:key="label"><text>{{item.label}}</text><text class="strong">{{item.value}}</text></view></view>
+    <view wx:for="{{charts}}" wx:for-item="chart" wx:key="title"><text class="subhead">{{chart.title}}</text>
+      <view class="band" wx:for="{{chart.points}}" wx:key="key"><text>{{item.label}}</text><progress percent="{{item.percent}}" stroke-width="6" activeColor="#4e9082"/><text>{{item.value}}{{chart.unit}}</text></view>
+    </view>
+    <picker wx:if="{{hasDays}}" range="{{days}}" value="{{day}}" bindchange="chooseDay"><view class="term">按星期看课 · {{days[day]}} ▾</view></picker>
     <input value="{{filter}}" bindinput="search" placeholder="筛选课程、学期或地点"/>
     <text class="muted copy">{{count}}</text>
-    <view class="record" wx:for="{{rows}}" wx:key="key"><text class="strong">{{item.title}}</text><text class="detail" wx:if="{{item.detail}}">{{item.detail}}</text></view>
+    <view class="record" wx:for="{{rows}}" wx:key="key"><text class="strong">{{item.title}}</text><text class="highlight" wx:if="{{item.highlight}}">{{item.highlight}}</text><text class="detail" wx:if="{{item.detail}}">{{item.detail}}</text></view>
     <view class="links" wx:if="{{page||more}}"><button size="mini" disabled="{{!page}}" data-step="-1" bindtap="move">上一页</button><text>{{page+1}}</text><button size="mini" disabled="{{!more}}" data-step="1" bindtap="move">下一页</button></view>
   </view>
 </view>

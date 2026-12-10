@@ -55,14 +55,36 @@ module.exports = (function () {
     }
     return { start, stop };
   }
-  function view(section, query, limit) {
+  function cards(report) {
+    const states = { ready: "已读完", empty: "暂无记录", partial: "部分已读", official: "需校方查看",
+      unavailable: "暂不可用", expired: "登录已失效" };
+    return report.sections.map((part, i) => ({ id: part.id, index: i, title: part.title,
+      status: (states[part.state] || "状态未知") + ((part.items || []).length ? " · " + part.items.length + " 条" : "") }));
+  }
+  const days = ["全部星期", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+  function view(section, query, limit, term = "", day = 0) {
     const needle = String(query || "").trim().toLowerCase();
-    const items = (section.items || []).filter(item => !needle ||
-      (item.title + "\n" + item.detail).toLowerCase().includes(needle));
+    const scoped = (section.items || []).filter(item => !term || item.term === term);
+    const dayRows = day ? scoped.filter(item => item.weekday === day) : scoped;
+    const items = dayRows.filter(item => !needle || (item.title + "\n" + item.detail).toLowerCase().includes(needle));
+    const views = section.views || [];
+    const selected = views.find(v => v.term === term);
     const bars = section.bars || [];
     const max = Math.max(1, ...bars.map(b => b.count));
-    return { rows: items.slice(0, limit), matched: items.length, more: items.length > limit,
+    const charts = selected ? selected.charts : (bars.length ? [{
+      title: section.id === "grades" ? "数值成绩分布" : "已读记录分布", unit: "条", max,
+      points: bars.map(b => ({label: b.label, value: b.count}))
+    }] : []);
+    const count = (term ? "本学期 " : "已读取 ") + scoped.length + " 条" +
+      (!term && section.total != null && section.total !== scoped.length ? " / 学校共 " + section.total + " 条" : "") +
+      (day ? " · " + days[day] + " " + dayRows.length + " 条" : "") +
+      (needle ? " · 匹配 " + items.length + " 条" : "");
+    return { rows: items.slice(0, limit), matched: items.length, more: items.length > limit, count,
+      terms: views.filter(v => v.term).map(v => v.term), metrics: selected ? selected.metrics : [],
+      charts: charts.map(c => ({ title: c.title, unit: c.unit, points: c.points.map((p, key) => ({
+        key, label: p.label, value: p.value, percent: Math.min(100, Math.max(0, 100 * p.value / Math.max(1, c.max)))
+      })) })),
       bars: bars.map(b => ({ label: b.label, count: b.count, percent: Math.round(100 * b.count / max) })) };
   }
-  return { create, view };
+  return { create, cards, view, days };
 })();
