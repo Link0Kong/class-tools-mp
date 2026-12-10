@@ -34,8 +34,8 @@ function chartRows(chart) {
   });
 }
 function lab(props, values, light = true) {
-  const state = Object.assign(Object.create(null),values);
-  for (const [key,src] of Object.entries(props.derived || {})) state[key] = core.expression(src)(state);
+  const signals = core.readSignals(props, values);
+  const state = signals.values;
   const [left,right,bottom,top] = props.domain || [-5,5,-5,5];
   if (!(left < right && bottom < top)) throw Error('坐标范围无效');
   const x = n => (n-left)*320/(right-left);
@@ -76,10 +76,8 @@ function lab(props, values, light = true) {
   }
   graph.push('</g></svg>');
   const plot=(props.curves||[]).length || (props.marks||[]).length;
-  return { image:props.svg?svgImage(boundSvg(props,state)):plot?svgImage(graph.join('')):'', outputs:(props.outputs||[]).map(row=>{
-    const result=core.expression(row.expr)(state);
-    return row.label+'：'+(typeof result === 'number' && Number.isFinite(result) ? Number(result.toFixed(4)) : String(result));
-  }), table:props.table ? filterRows(props.table,state) : null,
+  return { image:props.svg?svgImage(boundSvg(props,state)):plot?svgImage(graph.join('')):'', outputs:(props.outputs||[]).map((row,i)=>
+    row.label+'：'+core.formatSignal(signals.outputs[i])), table:props.table ? filterRows(props.table,state) : null,
   series:props.chart ? chartRows({...props.chart,series:props.chart.series.map(s=>({...s,values:s.values.map(v=>typeof v==='string'?core.expression(v)(state):v)}))}):[]};
 }
 function boundSvg(props,state) {

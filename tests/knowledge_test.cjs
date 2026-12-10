@@ -16,6 +16,11 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../pages/knowledge/vendor/ru
 assert.equal(unsupportedPropertyEscapes,1);
 assert.match(decodeURIComponent(oldRuntime.module.exports.math('x+\\alpha',false).url),/font-style="italic"/);
 const registry=require('../../web/tools/knowledge/core/registry.json');
+const signals=require('../../web/tools/tests/kmd-signal-cases.json');
+for (const event of signals.events) {
+  const lab=view.lab(signals.block.props,event.inputs);
+  assert.deepEqual(lab.outputs,signals.block.props.outputs.map((o,i)=>o.label+'：'+event.outputs[i]));
+}
 for(const spec of Object.values(registry).filter(row=>row.editor==='learning')){
   const block={type:spec.type,id:'sample',version:1,props:spec.defaults,fallback:'静态讲解'};
   const value=view.model(block);
