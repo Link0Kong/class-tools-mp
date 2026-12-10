@@ -38,6 +38,11 @@
       ]
     },
     {
+      "root": "pages/jw",
+      "name": "jw",
+      "pages": ["jw"]
+    },
+    {
       "root": "pages/diag",
       "name": "diag",
       "pages": [

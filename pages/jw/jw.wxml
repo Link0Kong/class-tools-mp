@@ -1,0 +1,21 @@
+<page-meta page-style="{{themeStyle}}"></page-meta>
+<view class="page jw {{themeClass}}">
+  <view class="panel">
+    <text class="title">我的教务</text>
+    <text class="muted copy">用当前班级账号对应的学校密码查询。校园网代理读取你的课表、成绩、考试、选课、公告和培养记录，结果可在十分钟内取回。</text>
+    <input password maxlength="128" value="{{pwd}}" bindinput="setPassword" placeholder="教务密码" bindconfirm="submit" />
+    <button class="action" disabled="{{busy}}" loading="{{busy}}" bindtap="submit">查询我的教务</button>
+    <view class="links"><button size="mini" bindtap="timetable">打开课表</button><button size="mini" bindtap="official">复制学校办理网址</button></view>
+    <text class="copy" wx:if="{{message}}">{{message}}</text>
+  </view>
+  <view class="panel" wx:if="{{titles.length}}">
+    <view class="tabs"><button wx:for="{{titles}}" wx:key="*this" size="mini" class="{{index===selected?'chosen':''}}" data-i="{{index}}" bindtap="select">{{item}}</button></view>
+    <text class="title">{{titles[selected]}}</text><text class="copy" wx:if="{{summary}}">{{summary}}</text>
+    <text class="muted copy" wx:if="{{note}}">{{note}}</text>
+    <view class="band" wx:for="{{bars}}" wx:key="label"><text>{{item.label}}</text><progress percent="{{item.percent}}" stroke-width="6" activeColor="#4e9082"/><text>{{item.count}}</text></view>
+    <input value="{{filter}}" bindinput="search" placeholder="筛选课程、学期或地点"/>
+    <text class="muted copy">{{count}}</text>
+    <view class="record" wx:for="{{rows}}" wx:key="key"><text class="strong">{{item.title}}</text><text class="detail" wx:if="{{item.detail}}">{{item.detail}}</text></view>
+    <view class="links" wx:if="{{page||more}}"><button size="mini" disabled="{{!page}}" data-step="-1" bindtap="move">上一页</button><text>{{page+1}}</text><button size="mini" disabled="{{!more}}" data-step="1" bindtap="move">下一页</button></view>
+  </view>
+</view>
