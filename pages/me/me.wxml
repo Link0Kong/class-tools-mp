@@ -160,5 +160,6 @@
     <view class="t-label-m muted me-logout-note">退出后需重新验证姓名 + 学号才能使用班级数据</view>
     <view class="footer-note icp-note" wx:if="{{icpBeian}}" bindtap="copyIcp" hover-class="none">备案号：{{icpBeian}}</view>
     <view class="footer-note">{{versionText}}</view>
+    <button wx:if="{{updateReady}}" id="readyUpdate" size="mini" bindtap="confirmUpdate">新版已就绪，重新打开</button>
   </block>
 </view>

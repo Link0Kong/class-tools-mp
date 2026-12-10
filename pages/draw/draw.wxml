@@ -164,7 +164,7 @@
       <touchable cls="m3-btn m3-btn--tonal m3-btn--sm m3-btn--gap" bindtap="refill">补抽</touchable>
       <touchable cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="openShare">分享</touchable>
     </view>
-    <touchable cls="m3-btn m3-btn--filled m3-btn--block" bindtap="doDraw">{{rows.length ? '重新抽签' : '开始抽签'}}</touchable>
+    <touchable id="drawRun" cls="m3-btn m3-btn--filled m3-btn--block" bindtap="doDraw">{{rows.length ? '重新抽签' : '开始抽签'}}</touchable>
   </view>
 
   <!-- —— 名称映射弹层（契约 §3.1：textarea + 已映射计数 + 清空/取消/保存） —— -->

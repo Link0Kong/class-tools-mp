@@ -163,6 +163,7 @@ App({
   },
 
   onLaunch() {
+    version.watchUpdates();
     // AI 页面接力监听（模块级已尝试挂载；这里重试，保证 onLaunch 后一定能接住）
     try { hookAgentHandoff(); } catch (e) {}
     // 诊断 v2：内存警告计数（只计数，不弹窗；诊断页「内存」检查项展示）

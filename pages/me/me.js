@@ -21,6 +21,7 @@ Page({
     identity: null,
     remoteReady: false,
     versionText: version.text(), // 需求 1：底部版本号（唯一来源 utils/version.js）
+    updateReady: false,
     icpBeian: compliance.ICP_BEIAN, // 小程序备案号（我的页底部展示，点击复制）
     syncing: false,
     syncText: '',
@@ -52,6 +53,7 @@ Page({
   },
 
   onLoad(options) {
+    this._offUpdate = version.onReadyChange(ready => this.setData({ updateReady: ready }));
     scrollmem.attach(this);
     options = options || {};
     this._agent = agent.pick(this);            // AI 页面接力（wx.onAgentHandoff），只消费一次
@@ -77,6 +79,7 @@ Page({
   onHide() {
     scrollmem.save(this); if (this._t) { clearTimeout(this._t); this._t = null; } },
   onUnload() {
+    if (this._offUpdate) this._offUpdate();
     scrollmem.save(this); if (this._t) { clearTimeout(this._t); this._t = null; } },
   onPullDownRefresh() {
     this.refresh();
@@ -84,6 +87,23 @@ Page({
     wx.stopPullDownRefresh();
   },
   onCloudSync() { this.refresh(); },
+
+  confirmUpdate() {
+    if (!this.data.updateReady || this._confirmingUpdate) return;
+    this._confirmingUpdate = true;
+    wx.showModal({
+      title: '重新打开以更新',
+      content: '请先保存正在编辑的内容，并等待文件传输完成。',
+      confirmText: '重新打开',
+      cancelText: '稍后',
+      success: result => {
+        const pages = getCurrentPages();
+        if (!result.confirm || pages[pages.length - 1] !== this) return;
+        try { version.applyReadyUpdate(); } catch (e) { util.toast('更新未完成，请稍后再试'); }
+      },
+      complete: () => { this._confirmingUpdate = false; }
+    });
+  },
 
   // —— AI 页面接力：我的页无定位参数；接力进入时先按本机数据渲染（不阻塞、不弹窗）——
   applyAgentHandoff() {

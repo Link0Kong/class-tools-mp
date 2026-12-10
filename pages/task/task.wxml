@@ -153,7 +153,6 @@
         </view>
         <view class="tk-dt-act {{detail.task.starred ? 'on' : ''}}" bindtap="detailStar"><view class="tk-ico tk-ico--star">{{detail.task.starred ? '★' : '☆'}}</view></view>
         <view class="tk-dt-act tk-dt-act--text" bindtap="detailEdit">编辑</view>
-        <view class="tk-dt-act" bindtap="closeDetail"><view class="tk-ico tk-ico--close"></view></view>
       </view>
       <view class="tk-meta tk-dt-meta">
         <text wx:if="{{detail.task.dueText}}" class="tk-pill tk-pill--primary">{{detail.task.dueText}}</text>
@@ -202,7 +201,6 @@
       <view class="tk-ai-hint">点击发送后，DeepSeek 将收到本次文字和本地日期，用于整理任务。请删去账号、密码等敏感信息。</view>
       <view wx:if="{{ai.status}}" class="tk-ai-hint" aria-live="polite">{{ai.status}}</view>
       <view class="tk-ai-actions">
-        <button class="m3-btn m3-btn--text" bindtap="closeAi">关闭</button>
         <button wx:if="{{ai.drafts.length}}" class="m3-btn m3-btn--text" disabled="{{ai.busy}}" bindtap="showAiPicker">返回待填写任务</button>
         <button class="m3-btn m3-btn--filled" disabled="{{ai.busy || !ai.canSend}}" bindtap="submitAi">{{ai.busy ? '正在整理…' : '发送给云端 AI'}}</button>
       </view>
@@ -218,7 +216,6 @@
         </view>
       </button>
       <view class="tk-ai-actions">
-        <button class="m3-btn m3-btn--text" bindtap="closeAi">关闭</button>
         <button class="m3-btn m3-btn--text" bindtap="showAiInput">整理其他文字</button>
       </view>
     </view>
@@ -350,7 +347,6 @@
       <view wx:if="{{shared.note}}" class="tk-dt-notes">{{shared.note}}</view>
       <view class="tk-shared-tip">分享预览只含标题、截止与步骤；不含附件和来源。</view>
       <view class="tk-ed-foot">
-        <view class="m3-btn m3-btn--text" bindtap="closeShared">关闭</view>
         <view class="grow"></view>
         <view class="m3-btn m3-btn--filled" bindtap="saveShared">保存为我的任务</view>
       </view>

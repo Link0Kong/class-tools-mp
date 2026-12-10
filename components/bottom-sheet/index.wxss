@@ -8,6 +8,10 @@
   max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; }
 .bs__body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 8rpx; }
 .bs__grabber { width: 64rpx; height: 8rpx; border-radius: 999rpx; background: var(--md-outline-variant, #E7DED0); margin: 0 auto 24rpx; }
-.bs__title { margin-bottom: 24rpx; }
+.bs__header { display: flex; align-items: center; gap: 16rpx; margin-bottom: 16rpx; }
+.bs__title { flex: 1; min-width: 0; }
+.bs__close { flex-shrink: 0; margin: 0 0 0 auto; min-height: 44px; padding: 0 20rpx;
+  display: flex; align-items: center; background: transparent; color: var(--md-on-surface, #27332E); }
+.bs__close::after { border: 0; }
 @keyframes bsUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes bsFade { from { opacity: 0; } to { opacity: 1; } }

@@ -4,7 +4,7 @@
 
   <top-app-bar title="作业板" subtitle="未完成 {{open.length}} 条 · 已完成 {{done.length}} 条" collapsed="{{scrolled}}" />
 
-  <segmented items="{{segs}}" value="{{tab}}" bindchange="onSeg" />
+  <segmented id="homeworkTabs" items="{{segs}}" value="{{tab}}" bindchange="onSeg" />
 
   <view wx:if="{{cloudEnabled}}" class="muted" style="padding:12rpx 32rpx 0;font-size:22rpx">{{syncText}}</view>
 
@@ -119,13 +119,13 @@
       <view class="grow"></view>
       <touchable cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="openShare">分享</touchable>
     </view>
-    <touchable cls="m3-btn m3-btn--filled m3-btn--block" bindtap="openSheet">添加作业</touchable>
+    <touchable id="homeworkAdd" cls="m3-btn m3-btn--filled m3-btn--block" bindtap="openSheet">添加作业</touchable>
   </view>
 
-  <bottom-sheet show="{{sheet}}" title="添加作业" bind:close="closeSheet">
+  <bottom-sheet id="homeworkEditor" show="{{sheet}}" title="添加作业" bind:close="closeSheet">
     <view class="field">
       <view class="field__label">科目</view>
-      <view class="field__ctrl"><input class="field__input" data-k="subject" value="{{form.subject}}" placeholder="如 高数" placeholder-class="ph" bindinput="onInput" /></view>
+      <view class="field__ctrl"><input id="homeworkSubject" class="field__input" data-k="subject" value="{{form.subject}}" placeholder="如 高数" placeholder-class="ph" bindinput="onInput" /></view>
     </view>
     <view class="field">
       <view class="field__label">内容</view>

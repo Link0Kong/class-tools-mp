@@ -8,4 +8,35 @@ const RELEASED_AT = '2026-12-03';
 
 function text() { return '班级工具 · v' + VERSION; }
 
-module.exports = { VERSION: VERSION, RELEASED_AT: RELEASED_AT, text: text };
+let manager = null;
+let ready = false;
+const listeners = new Set();
+
+function setReady(value) {
+  ready = value;
+  listeners.forEach(listener => listener(value));
+}
+
+function watchUpdates() {
+  if (manager || typeof wx.getUpdateManager !== 'function') return;
+  try {
+    const updates = wx.getUpdateManager();
+    updates.onUpdateReady(() => setReady(true));
+    updates.onUpdateFailed(() => setReady(false));
+    manager = updates;
+  } catch (e) { /* 旧基础库继续用微信原有的冷启动更新。 */ }
+}
+
+function onReadyChange(listener) {
+  listeners.add(listener);
+  listener(ready);
+  return () => listeners.delete(listener);
+}
+
+function applyReadyUpdate() {
+  if (!ready || !manager) return false;
+  manager.applyUpdate();
+  return true;
+}
+
+module.exports = { VERSION, RELEASED_AT, text, watchUpdates, onReadyChange, applyReadyUpdate };
