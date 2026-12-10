@@ -130,6 +130,10 @@ function model(block,dark=false) {
   const base={id:block.id,kind:block.type,caption:block.alt||'',fallback:block.fallback||block.alt||'此组件可在完整阅读器中查看'};
   if(block.version!==1) return {...base,kind:'fallback'};
   try {
+    if(Object.prototype.hasOwnProperty.call(core.learningLabels,block.type)) {
+      const state=core.learningState(block.type,props);
+      return {...base,kind:'learning',type:block.type,state,learning:core.learningView(block.type,props,state)};
+    }
     switch(block.type) {
       case 'markdown': return {...base,parts:core.markdownParts(props.source,dark)};
       case 'math': {try{return {...base,formula:core.math(props.source,true,dark),caption:block.alt||props.source};}

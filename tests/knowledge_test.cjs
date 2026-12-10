@@ -3,6 +3,18 @@ const fs=require('node:fs');
 const path=require('node:path');
 const view=require('../pages/knowledge/model');
 const runtime=require('../pages/knowledge/vendor/runtime');
+const registry=require('../../web/tools/knowledge/core/registry.json');
+for(const spec of Object.values(registry).filter(row=>row.editor==='learning')){
+  const block={type:spec.type,id:'sample',version:1,props:spec.defaults,fallback:'静态讲解'};
+  const value=view.model(block);
+  assert.equal(value.kind,'learning');
+  assert.equal(value.learning.title,spec.label);
+  assert.equal(view.model({...block,version:2}).kind,'fallback');
+}
+const converted=runtime.learningView('unit-converter',{dimension:'temperature'},{value:'32',from:'°F',to:'°C'});
+assert.equal(converted.lines[0],'32 °F = 0 °C');
+const fit=runtime.learningView('linear-fit',{xLabel:'x',yLabel:'y',points:[{x:0,y:1},{x:1,y:3},{x:2,y:5}]},{excluded:[]});
+assert.match(fit.lines[1],/斜率 2 · 截距 1 · R² 1/);
 const lessons=path.resolve(__dirname,'../../web/docs/knowledge-studio/lessons');
 const docs=fs.readdirSync(lessons).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(lessons,f),'utf8')));
 assert.equal(docs.length,6);

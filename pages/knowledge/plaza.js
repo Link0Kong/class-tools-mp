@@ -21,16 +21,16 @@ function openArticle(url) {
 }
 
 Page({
-  data: { q: '', view: 'latest', items: [], covers:{}, total: 0, loading: true, error: '', skeletons:[1,2,3,4],
-    views: [{key:'latest',label:'最新'}, {key:'recommended',label:'推荐'}, {key:'popular',label:'热门'},
-      {key:'bookmarks',label:'收藏'}, {key:'history',label:'最近阅读'}] },
+  data: { q: '', view: 'for_you', items: [], covers:{}, total: 0, loading: true, error: '', skeletons:[1,2,3,4],
+    views: [{key:'for_you',label:'为你推荐'}, {key:'latest',label:'最新'}, {key:'recommended',label:'编辑精选'}, {key:'popular',label:'热门'},
+      {key:'bookmarks',label:'收藏'}, {key:'history',label:'最近阅读'}, {key:'notes',label:'实验记录'}] },
   onLoad() {
     this.generation = 0;
     this.scrollTop = 0;
     this.pendingScroll = 0;
     this.offSession=identity.onSessionChange(()=>{
       if(this.visible && this.pageToken!==identity.token()) {
-        this.generation++;this.dropCovers();this.setData({items:[],total:0,loading:false,error:'账号已切换，请重新读取'});
+        this.generation++;this.cursor=null;this.dropCovers();this.setData({items:[],total:0,undo:null,loading:false,error:'账号已切换，请重新读取'});
       }
     });
     this.onNetwork=state=>{
@@ -91,11 +91,15 @@ Page({
     const items = append ? this.data.items : [];
     this.setData({ items, loading:true, error:'' });
     try {
-      const result = await api.request('articles?' + api.query({view:this.data.view, q:this.data.q, offset:items.length, limit:30}));
+      const view=this.data.view, ranked=view==='for_you',notes=view==='notes';
+      const result=await api.request((notes?'notes?':ranked?'feed?':'articles?')+api.query({view,q:this.data.q,
+        offset:items.length,cursor:ranked && append?this.cursor:'',limit:30}));
+      if(notes)result.items=result.items.map(n=>({...n,id:n.article+'~'+n.block}));
+      if(ranked && this.generation===generation)this.cursor=result.nextCursor;
       if (this.visible && this.generation === generation) {
         const session=this.coverSession;
-        this.setData({items:items.concat(result.items), total:result.total},()=>{
-          if(session.active())result.items.forEach((item,index)=>session.observe(item,items.length+index));
+        this.setData({items:items.concat(result.items), total:ranked && !this.cursor ? items.length+result.items.length : result.total},()=>{
+          if(!notes && session.active())result.items.forEach((item,index)=>session.observe(item,items.length+index));
           if(!append && this.pendingScroll){
             const y=this.pendingScroll;this.pendingScroll=0;
             wx.nextTick(()=>wx.pageScrollTo({scrollTop:y,duration:0}));
@@ -104,11 +108,89 @@ Page({
       }
     } catch (err) {
       if (this.visible && this.generation === generation) {
+        if(err.status===404 && this.data.view==='for_you'){this.setData({view:'latest'});return this.load(false);}
         if (err.status === 401) { identity.onAuthExpired(); return; }
         this.setData({error:err.message});
       }
     } finally {
       if (this.visible && this.generation === generation) this.setData({loading:false});
+    }
+  },
+  async preferences() {
+    const epoch = this.generation;
+    try {
+      const p = await api.request('preferences');
+      if (epoch !== this.generation || !this.visible) return;
+      const { tapIndex } = await wx.showActionSheet({
+        itemList: [p.personalized ? '关闭个性化推荐' : '开启个性化推荐', '编辑关注的学科或标签'],
+      });
+      let body = { personalized: !p.personalized };
+      if (tapIndex === 1) {
+        const result = await wx.showModal({
+          title: '阅读兴趣',
+          editable: true,
+          content: p.interests.join('、'),
+          placeholderText: '用顿号分隔学科或标签',
+        });
+        if (!result.confirm) return;
+        body = {
+          interests: (result.content || '')
+            .split(/[、，,]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        };
+      }
+      if (this.visible && epoch === this.generation) {
+        await api.request('preferences', 'PUT', body);
+        await this.load(false);
+      }
+    } catch (e) {
+      if (!String(e.errMsg || '').includes('cancel'))
+        wx.showToast({ title: e.message || '无法更新偏好', icon: 'none' });
+    }
+  },
+  async dismiss(e) {
+    const id = e.currentTarget.dataset.id,
+      enabled = e.currentTarget.dataset.undo !== 'yes';
+    if (!api.ID.test(id)) return;
+    try {
+      await api.request('articles/' + id + '/dismiss', 'PUT', { enabled });
+      this.setData({ undo: enabled ? id : null });
+      await this.load(false);
+    } catch (e) {
+      wx.showToast({ title: e.message, icon: 'none' });
+    }
+  },
+  async deleteNote(e) {
+    const row = this.data.items[Number(e.currentTarget.dataset.i)],
+      epoch = this.generation;
+    const choice = await wx.showModal({ title: '删除个人实验记录？', content: '这条记录将从各端移除。' });
+    if (!choice.confirm || this.generation !== epoch) return;
+    try {
+      await api.request('notes/' + row.article + '/' + row.block, 'PUT', {
+        text: '',
+        baseRevision: row.revision,
+      });
+      await this.load(false);
+    } catch (err) {
+      wx.showToast({ title: err.message, icon: 'none' });
+    }
+  },
+  async exportNotes() {
+    const epoch = this.generation;
+    try {
+      const { items: all } = await api.request('notes/export');
+      if (this.generation !== epoch || !this.visible) return;
+      const path = wx.env.USER_DATA_PATH + '/knowledge-notes-' + Date.now() + '.json',
+        fs = wx.getFileSystemManager();
+      fs.writeFileSync(path, JSON.stringify(all, null, 2), 'utf8');
+      wx.shareFileMessage({
+        filePath: path,
+        fileName: '我的实验记录.json',
+        complete: () => fs.unlink({ filePath: path }),
+      });
+    } catch (err) {
+      wx.showToast({ title: err.message || '导出失败', icon: 'none' });
     }
   },
   retry() { this.load(false); },

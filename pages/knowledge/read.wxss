@@ -25,3 +25,4 @@
 .chart-value{text-align:right;font-variant-numeric:tabular-nums;color:var(--md-on-surface)}
 
 .token{border:1rpx solid var(--md-outline);padding:4rpx 12rpx}.token.active{border:4rpx solid var(--md-primary);font-weight:700}
+.learn-line{display:block;margin:12rpx 0;overflow-wrap:anywhere}.block textarea{box-sizing:border-box;width:100%;margin:12rpx 0;padding:14rpx;border:1rpx solid var(--md-outline-variant)}

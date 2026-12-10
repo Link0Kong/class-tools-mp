@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it';
 import katex from 'katex';
 import {nativeFormula} from './knowledge_math.mjs';
 export {expression} from 'shared-expression';
+export {learningLabels, learningState, learningChange, learningView} from '../../web/tools/knowledge/core/learning-model.js';
 
 const mathOptions = {output:'html', trust:false, maxExpand:200, maxSize:12, throwOnError:true, strict:'ignore'};
 export function math(source, displayMode = true, dark = false) {

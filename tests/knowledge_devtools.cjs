@@ -29,7 +29,7 @@ function makeProject() {
   }));
 }
 async function api(route,method='GET',body) {
-  const res=await fetch(origin+'/knowledge-api/'+route,{method,headers:{'Content-Type':'application/json','X-Class-Token':'test-admin'},body:body&&JSON.stringify(body)});
+  const res=await fetch(origin+'/knowledge-api/'+route,{method,headers:{'Content-Type':'application/json','X-Class-Token':'test-admin','X-Knowledge-Console':'qa-loopback-console'},body:body&&JSON.stringify(body)});
   const result=await res.json();assert.equal(res.ok,true,JSON.stringify(result));return result;
 }
 async function dataOf(app) {
@@ -78,6 +78,32 @@ async function mediaTests(app) {
   await denied();
   assert.equal((await fetch(origin+'/knowledge-api/'+path+'/assets/'+image.id+'?share='+release.share)).status,404);
   console.log('PASS native private Markdown image, offline alt, account switch, authenticated/anonymous ACL, hide/resume and withdrawn image');
+}
+async function learningTests(app) {
+  const registry=require(path.join(web,'tools/knowledge/core/registry.json'));
+  const doc={...entries[0],id:'learning-native',assets:[],cover:'',title:'学习组件验收',
+    blocks:Object.values(registry).filter(s=>s.editor==='learning')
+      .map(s=>({id:s.type,type:s.type,version:1,props:s.defaults}))};
+  delete doc.exchangeAssets;
+  const route='articles/'+doc.id;
+  const draft=await api(route+'/draft','PUT',{baseRevision:0,document:doc});
+  await api(route+'/publish','POST',{baseRevision:draft.revision,scope:'class'});
+  await app.callWxMethod('navigateTo',{url:'/pages/knowledge/read?id='+doc.id});
+  let data=await waitData(app,d=>d.title===doc.title && d.blocks.length>0);
+  while(data.more){await action(app,'nextBlocks');data=await dataOf(app);}
+  assert.equal(data.blocks.filter(b=>b.kind==='learning').length,9);
+  const idx=type=>data.blocks.findIndex(b=>b.type===type);
+  await action(app,'learningAction',{currentTarget:{dataset:{i:idx('flashcards'),key:'flip'}},detail:{}});
+  await waitData(app,d=>d.blocks[idx('flashcards')].learning.lines.some(t=>t.includes('m/s')));
+  const i=idx('lab-notebook');
+  await waitData(app,d=>d.blocks[i].noteReady);
+  await action(app,'noteInput',{currentTarget:{dataset:{i}},detail:{value:'仅本人的测量记录'}});
+  await action(app,'noteSave',{currentTarget:{dataset:{i}}});
+  await waitData(app,d=>d.blocks[i].noteRevision===1);
+  await app.callWxMethod('navigateBack',{delta:1});
+  await action(app,'choose',{currentTarget:{dataset:{key:'notes'}}});
+  await waitData(app,d=>d.view==='notes' && d.items.some(n=>n.text==='仅本人的测量记录'));
+  console.log('PASS nine native learning blocks, flashcard interaction and private cloud notebook');
 }
 async function main() {
   makeProject(); fs.mkdirSync(output,{recursive:true});
@@ -152,6 +178,8 @@ async function main() {
     const withdrawn=await waitData(app,x=>!!x.error && !x.loading);
     assert.equal(withdrawn.title,'');assert.deepEqual(withdrawn.blocks,[]);
     console.log('PASS bookmarks, quiz, reset, stale shared link and cleared content');
+    await app.reLaunch("/pages/knowledge/plaza");
+    await learningTests(app);
     await mediaTests(app);
   } finally {
     if(app)await app.close().catch(()=>{});fixture.kill();

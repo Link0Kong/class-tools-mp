@@ -17,6 +17,7 @@
   <block wx:else>
     <text class="article-title">{{title}}</text><text class="meta">{{byline}}</text>
     <text wx:if="{{summary}}" class="summary">{{summary}}</text>
+    <button wx:if="{{resume}}" bindtap="resumeReading">继续上次阅读</button>
     <view wx:for="{{blocks}}" wx:key="id" wx:for-index="i" id="knowledge-block-{{i}}" class="block">
       <block wx:if="{{item.kind==='markdown'}}"><block wx:for="{{item.parts}}" wx:for-item="part" wx:key="index">
         <rich-text nodes="{{part.html}}" selectable aria-label="{{item.caption}}"/>
@@ -74,6 +75,19 @@
         <view wx:for="{{item.series}}" wx:for-item="series" wx:key="name"><text>{{series.name}}</text><view wx:for="{{series.points}}" wx:for-item="point" wx:key="index" class="point">{{point.label}}　{{point.value}}<view class="bar" style="width:{{point.width}}%"></view></view></view>
         <button data-i="{{i}}" bindtap="reset">重置实验</button>
       </block>
+      <block wx:elif="{{item.kind==='learning'}}">
+        <text class="heading">{{item.learning.title}}</text>
+        <view wx:for="{{item.learning.fields}}" wx:for-item="field" wx:key="key">
+          <picker wx:if="{{field.options.length}}" range="{{field.options}}" data-i="{{i}}" data-key="{{field.key}}" bindchange="learningAction"><view class="field">{{field.label}} · {{field.value}}</view></picker>
+          <label wx:else>{{field.label}}<input class="field" value="{{field.value}}" data-i="{{i}}" data-key="{{field.key}}" bindblur="learningAction"/></label>
+        </view>
+        <text wx:for="{{item.learning.lines}}" wx:for-item="line" wx:key="index" class="learn-line" selectable>{{line}}</text>
+        <view wx:for="{{item.learning.links}}" wx:for-item="link" wx:key="url"><text>{{link.detail}}</text><button data-url="{{link.url}}" bindtap="sourceLink">复制来源 · {{link.label}}</button></view>
+        <view class="actions"><button wx:for="{{item.learning.actions}}" wx:for-item="act" wx:key="key" data-i="{{i}}" data-key="{{act.key}}" bindtap="learningAction">{{act.label}}</button></view>
+        <view wx:if="{{item.type==='lab-notebook' && canBookmark}}"><textarea maxlength="12000" placeholder="我的实验记录" disabled="{{!item.noteReady}}" value="{{item.noteText}}" data-i="{{i}}" bindinput="noteInput"/>
+          <text selectable>{{item.otherText}}</text><text>{{item.noteError}}</text><button wx:if="{{item.conflict || item.noteError && !item.noteReady}}" data-i="{{i}}" bindtap="noteReload">载入云端记录</button>
+          <button disabled="{{!item.noteReady || item.noteBusy}}" data-i="{{i}}" bindtap="noteSave">保存我的记录</button></view>
+      </block>
       <block wx:elif="{{item.kind==='quiz'}}"><view wx:for="{{item.questions}}" wx:for-item="question" wx:for-index="q" wx:key="index">
         <text class="heading">{{question.prompt}}</text>
         <checkbox-group wx:if="{{question.kind==='multiple'}}" data-i="{{i}}" data-q="{{q}}" bindchange="answer"><label wx:for="{{question.choices}}" wx:key="index" class="choice"><checkbox value="{{item}}"/>{{item}}</label></checkbox-group>
@@ -86,6 +100,7 @@
       <text wx:else selectable>{{item.fallback}}</text>
     </view>
     <button wx:if="{{more}}" bindtap="nextBlocks">继续阅读</button>
-    <view class="actions"><button wx:if="{{canBookmark}}" disabled="{{busy}}" bindtap="bookmark">{{bookmarked?'取消收藏':'收藏文章'}}</button><button bindtap="copy">复制网页链接</button></view>
+    <view class="actions"><button wx:if="{{canBookmark}}" disabled="{{busy}}" bindtap="bookmark">{{bookmarked?'取消收藏':'收藏文章'}}</button><button wx:if="{{canBookmark}}" disabled="{{busy}}" bindtap="like">{{liked?'取消点赞':'点赞'}}</button><button bindtap="copy">复制网页链接</button><button wx:if="{{canBookmark}}" bindtap="correct">私下纠错</button></view>
+    <view wx:if="{{related.length}}" class="block"><text class="heading">延伸阅读</text><button wx:for="{{related}}" wx:key="id" data-id="{{item.id}}" bindtap="relatedArticle">{{item.title}} · {{item.reason}}</button></view>
   </block>
 </view>

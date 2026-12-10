@@ -9,3 +9,4 @@
 .skeleton-list{display:block}.skeleton-copy{flex:1}.skeleton-cover{width:176rpx;height:76rpx;flex:none;border-radius:12rpx}
 .hint{display:block;padding:20rpx 0}
 @media (min-width: 700px){.story-card{width:calc(50% - 8rpx);display:inline-flex;vertical-align:top;margin-right:16rpx}.skeleton-list{display:flex;flex-wrap:wrap;gap:0 16rpx}}
+.knowledge-head,.reason{display:flex;align-items:center;justify-content:space-between;gap:16rpx}.plaza-title{font-weight:700;font-size:46rpx}.knowledge-head button,.reason button{margin:0;font-size:24rpx}.knowledge-head{margin-bottom:20rpx}.reason{color:var(--md-primary);font-size:24rpx}.note-card{display:block;white-space:pre-wrap}
