@@ -3613,12 +3613,14 @@ function run(test) {
         });
         assert.deepStrictEqual(Object.keys(row.device).sort(), diag.DEVICE_WHITELIST.slice().sort());
       });
-      assert.strictEqual(rows[0].kind, 'network', 'network → kind=network');
-      assert.strictEqual(rows[1].detail.check, 'gateway');
-      assert.strictEqual(rows[1].detail.latency_ms, 321, '网关行带 latency_ms');
-      assert.strictEqual(rows[1].detail.clock_skew_ms, 1500, '网关行带 clock_skew_ms');
-      assert.strictEqual(rows[2].detail.check, 'storage');
-      assert.strictEqual(rows[2].detail.storage_pct, 42);
+      assert.deepStrictEqual(rows.map((row) => row.detail.check), ['gateway', 'storage', 'network'], '失败优先于警告');
+      assert.strictEqual(rows[0].kind, 'network', 'gateway → kind=network');
+      assert.strictEqual(rows[0].detail.latency_ms, 321, '网关行带 latency_ms');
+      assert.strictEqual(rows[0].detail.clock_skew_ms, 1500, '网关行带 clock_skew_ms');
+      assert.strictEqual(rows[1].detail.storage_pct, 42);
+      const retryRows = diag.buildReportRows([{ id: 'gateway', st: 'down' }, { id: 'js', st: 'warn' }], input,
+        { recent: { [rows[0].fingerprint]: true } });
+      assert.deepStrictEqual(retryRows.map((row) => row.detail.check), ['js'], '近期已成功上报的问题不占批次名额');
       // fingerprint 稳定且只依赖白名单量
       const fpA = diag.fingerprintOf('network', 'gateway', '云端网关连接失败', safe);
       const fpB = diag.fingerprintOf('network', 'gateway', '云端网关连接失败', diag.deviceSafe(input));

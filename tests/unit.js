@@ -2268,11 +2268,27 @@ const fakeCanvas = (() => {
     assert.ok(/if \(!identity\.has\(\)\) return;/.test(appJs), '仅已登录身份才自动上报');
     assert.ok(/_errSeen\[fp\]/.test(appJs) && /ERR_WINDOW = 10 \* 60 \* 1000/.test(appJs), '同 fingerprint 10 分钟去重');
     assert.ok(/ERR_MAX = 3/.test(appJs), '每次运行最多 3 条自动上报（限频）');
-    assert.ok(/cloud\.diagReport\(\[row\]\)\.catch/.test(appJs), '上报失败静默（不阻塞/不弹窗）');
+    assert.ok(/cloud\.diagReport\(\[row\]\)\.then[\s\S]{0,180}\.catch\(function \(\) \{ delete _errSeen\[fp\]/.test(appJs),
+      '上报失败静默并释放该指纹，下一次可以重试');
     assert.ok(/jsErrorCount: 0/.test(appJs) && /memoryWarnCount: 0/.test(appJs), '错误/内存警告计数供诊断页展示');
     assert.ok(!/out\.brand|out\.model|out\.language/.test(appJs) && /platform: 'mp', osVersion: '', baseLib: ''/.test(appJs), 'app.js onError 设备信息同样最小化');
     assert.ok(/detail: \{ check: 'js'/.test(appJs), 'onError 上报 detail 必带 check（agent 生成 related.checks）');
-    assert.ok(/diagUtil\.redact/.test(appJs), '上报前脱敏');
+    const report = appJs.slice(appJs.indexOf('function reportJsError('), appJs.indexOf('function currentRoute('));
+    const rows = [];
+    const vm = require('node:vm');
+    vm.runInNewContext(report + '\nreportJsError(sample);', {
+      sample: 'SyntaxError: Invalid regular expression\n  at fixture-account=9999999999',
+      getApp: () => null, identity: { has: () => true }, cloudMod: () => ({ diagReport: (body) => {
+        rows.push(body[0]);
+        return Promise.resolve({ ok: true });
+      } }),
+      diagMod: () => ({ fingerprintOf: (_kind, _check, message) => message }),
+      errDeviceSafe: () => ({}), currentRoute: () => 'pages/knowledge/read', version: { VERSION: 'fixture' },
+      _errSent: [], _errSeen: {}, ERR_WINDOW: 600000, ERR_MAX: 3
+    });
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0].detail.code, 'invalid_regex');
+    assert.strictEqual(rows[0].message, 'SyntaxError · 正则表达式与运行环境不兼容 · pages/knowledge/read');
   });
 
   /* ============================================================

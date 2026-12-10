@@ -307,6 +307,7 @@ Page({
   },
   _applyDevice(input) {
     const view = diag.deviceChecks(input);
+    this._devInput = input;
     this._devRaw = view.checks;              // 原始检查项（AI 下挂由 _relink 完成）
     this._devSummary = view.summary;
     this._devTs = nowHM();
@@ -324,46 +325,49 @@ Page({
   // 手动上报按钮：对当前检测项再做一次上报（仍受 10 分钟同 fingerprint 限频）
   reportTap() {
     if (!identity.has()) { util.toast('请先完成身份验证'); return; }
-    const base = this._deviceBase();
-    this._devReported = true;              // 手动上报：跳过 _applyDevice 的自动上报，避免同批异常重复提交
-    const view = this._applyDevice(base);
-    if (!view.anomalies.length) { util.toast('没有需要上报的异常'); return; }
-    this._report(view, base, true);
+    if (!this._devInput) { util.toast('请等待本次检测完成'); return; }
+    if (!this._devRaw.some((check) => check.st === 'down' || check.st === 'warn')) { util.toast('没有需要上报的异常'); return; }
+    this._report(null, this._devInput, true);
   },
   recheckDev() { this.runDevice(); },
   // rows 由 utils/diag.buildReportRows 生成（§B 白名单：detail 必带 check）；限频记录只存 fingerprint + 时间
   _report(view, input, manual) {
+    if (this._diagReportBusy) return Promise.resolve(false);
     const checks = (view && view.checks) || this._devRaw || [];
     const anomalies = [];
     checks.forEach((c) => { if (c.st === 'down' || c.st === 'warn') anomalies.push({ id: c.id, st: c.st }); });
     if (!anomalies.length) return Promise.resolve(false);
     const snapshot = input || this._deviceBase();
-    let rows = diag.buildReportRows(anomalies, snapshot, { appVer: version.VERSION });
     const now = Date.now();
+    const rateKey = REPORT_KEY + '_' + identity.sid();
     let rate = {};
-    try { rate = JSON.parse(wx.getStorageSync(REPORT_KEY) || '{}') || {}; } catch (e) { rate = {}; }
-    Object.keys(rate).forEach((k) => { if (!(now - Number(rate[k]) < REPORT_WINDOW)) delete rate[k]; });
-    rows = rows.filter((r) => !rate[r.fingerprint]).slice(0, 3);
+    try { rate = JSON.parse(wx.getStorageSync(rateKey) || '{}') || {}; } catch (e) { rate = {}; }
+    if (typeof rate !== 'object') rate = {};
+    Object.keys(rate).forEach((k) => { if (!(now >= Number(rate[k]) && now - Number(rate[k]) < REPORT_WINDOW)) delete rate[k]; });
+    const rows = diag.buildReportRows(anomalies, snapshot, { appVer: version.VERSION, now: now, recent: rate });
     if (!rows.length) {
       this.setData({ reportText: '10 分钟内已上报过同类问题' });
       if (manual) util.toast('10 分钟内已上报过同类问题');
       return Promise.resolve(false);
     }
+    this._diagReportBusy = true;
     return cloud.diagReport(rows).then((r) => {
       if (r && r.ok) {
-        rows.forEach((row) => { rate[row.fingerprint] = now; });
-        try { wx.setStorageSync(REPORT_KEY, JSON.stringify(rate)); } catch (e) { /* ignore */ }
+        rows.forEach((row) => { rate[row.fingerprint] = Date.now(); });
+        try { wx.setStorageSync(rateKey, JSON.stringify(rate)); } catch (e) { /* ignore */ }
         this.setData({ reportText: '已上报 ' + r.count + ' 条 · ' + nowHM() });
         if (manual) util.toast('已上报 ' + r.count + ' 条');
         return true;
       }
-      this.setData({ reportText: '上报失败，稍后自动重试' });
+      if (!manual) this._devReported = false;
+      this.setData({ reportText: '上报失败，可重新检测或手动重试' });
       if (manual) util.toast('上报失败，请稍后再试');
       return false;
     }).catch(() => {
-      this.setData({ reportText: '上报失败，稍后自动重试' });
+      if (!manual) this._devReported = false;
+      this.setData({ reportText: '上报失败，可重新检测或手动重试' });
       return false;
-    });
+    }).finally(() => { this._diagReportBusy = false; });
   },
 
   /* ================= 本机 agent / AI 分析 / 修复任务（10s 轮询） ================= */

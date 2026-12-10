@@ -124,9 +124,16 @@ function reportJsError(err) {
     _errSent = _errSent.filter(function (t) { return now - t < ERR_WINDOW; });
     if (_errSent.length >= ERR_MAX) return;            // 限频：不放大错误风暴
     const raw = String((err && (err.message || err.errMsg)) || err || 'unknown error');
-    const msg = diagUtil.redact(raw).slice(0, 300);
+    const type = (raw.match(/\b(SyntaxError|TypeError|ReferenceError|RangeError|URIError|EvalError|AbortError)\b/) || [])[0];
+    const invalidRegex = /invalid regular expression/i.test(raw);
+    const route = currentRoute();
+    const page = /^pages\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+$/i.test(route) ? route : '';
+    const code = invalidRegex ? 'invalid_regex' : (type || 'js_error');
+    const msg = (invalidRegex ? 'SyntaxError · 正则表达式与运行环境不兼容' : (type || '小程序脚本异常')) +
+      (page ? ' · ' + page : '');
     const dv = errDeviceSafe();
     const fp = diagUtil.fingerprintOf('error', 'js', msg, dv);
+    Object.keys(_errSeen).forEach((key) => { if (now - _errSeen[key] >= ERR_WINDOW) delete _errSeen[key]; });
     if (_errSeen[fp] && now - _errSeen[fp] < ERR_WINDOW) return;   // 去重：同一错误 10 分钟只报一次
     _errSeen[fp] = now;
     _errSent.push(now);
@@ -136,10 +143,12 @@ function reportJsError(err) {
       message: msg,
       // §B：detail 只允许 check / latency_ms / storage_pct / clock_skew_ms / err_count / code；
       // check 必须带（deviceChecks 检查 id），agent 据此生成 diag_analysis.related.checks 才能下挂到「前端错误」行。
-      detail: { check: 'js', err_count: 1, code: diagUtil.redact(String((err && err.name) || 'js_error')).slice(0, 40) || 'js_error' },
+      detail: { check: 'js', err_count: 1, code: code },
       device: dv, fingerprint: fp, ts: now
     };
-    cloud.diagReport([row]).catch(function () { /* 失败静默：诊断上报不影响小程序使用 */ });
+    cloud.diagReport([row]).then(function (result) {
+      if (!result || !result.ok) delete _errSeen[fp];
+    }).catch(function () { delete _errSeen[fp]; });
   } catch (e) { /* 上报自身异常静默 */ }
 }
 

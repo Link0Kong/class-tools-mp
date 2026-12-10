@@ -432,13 +432,16 @@ function buildReportRows(anoms, input, opts) {
   const appVer = String(opts.appVer || '');
   const dev = deviceSafe(input);
   const rows = [];
-  (anoms || []).slice(0, 3).forEach(function (a, i) {
+  const sorted = (anoms || []).slice().sort((a, b) => Number(b.st === 'down') - Number(a.st === 'down'));
+  for (const a of sorted) {
     const kind = (a.id === 'network' || a.id === 'gateway' || a.id === 'timetable') ? 'network'
       : (a.id === 'storage' ? 'storage' : 'error');
     const level = a.st === 'down' ? 'error' : 'warn';
     const msg = checkMessageOf(a.id, a.st, input);
+    const fingerprint = fingerprintOf(kind, a.id, msg, dev);
+    if (opts.recent && opts.recent[fingerprint]) continue;
     rows.push({
-      id: 'mp_' + now.toString(36) + '_' + i + Math.random().toString(36).slice(2, 6),
+      id: 'mp_' + now.toString(36) + '_' + rows.length + Math.random().toString(36).slice(2, 6),
       platform: 'mp',
       app_ver: appVer,
       kind: kind,
@@ -446,10 +449,11 @@ function buildReportRows(anoms, input, opts) {
       message: redact(msg).slice(0, 300),
       detail: reportDetailOf(a.id, a.st, input),
       device: dev,
-      fingerprint: fingerprintOf(kind, a.id, msg, dev),
+      fingerprint: fingerprint,
       ts: now
     });
-  });
+    if (rows.length === 3) break;
+  }
   return rows;
 }
 function checkMessageOf(id, st, input) {

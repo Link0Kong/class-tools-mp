@@ -22,11 +22,16 @@ function tree(markup) {
   return root;
 }
 const move=(shape,x,y)=>'<g transform="translate('+x.toFixed(2)+' '+y.toFixed(2)+')">'+shape+'</g>';
+// Older WeChat engines reject Unicode property escapes while parsing a regex literal.
+let unicodeLetter;
+try { unicodeLetter = new RegExp('^\\p{L}$', 'u'); } catch (_) { /* Use casing for common math variables. */ }
+const isLetter = text => unicodeLetter ? unicodeLetter.test(text) :
+  [...text].length === 1 && text.toLowerCase() !== text.toUpperCase();
 function box(node,size) {
   if(['mi','mn','mo','mtext','ms'].includes(node.name)) {
     const text=node.text||'', pad=node.name==='mo'?size*.13:0;
     const width=[...text].reduce((w,c)=>w+size*(/[\x20-\x7f]/.test(c)?(/[il.,()]/.test(c)?.34:.57):.9),0)+pad*2;
-    const italic=node.name==='mi' && /^\p{L}$/u.test(text);
+    const italic=node.name==='mi' && isLetter(text);
     return {w:width,up:size*.78,down:size*.23,shape:'<text x="'+pad+'" font-size="'+size+'"'+(italic?' font-style="italic"':'')+'>'+xml(text)+'</text>'};
   }
   if(node.name==='mspace'){

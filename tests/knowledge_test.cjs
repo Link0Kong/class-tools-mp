@@ -3,6 +3,18 @@ const fs=require('node:fs');
 const path=require('node:path');
 const view=require('../pages/knowledge/model');
 const runtime=require('../pages/knowledge/vendor/runtime');
+const vm=require('node:vm');
+let unsupportedPropertyEscapes=0;
+const oldRuntime={module:{exports:{}},RegExp:function(pattern,flags){
+  if(String(pattern).includes('\\p{')) {
+    unsupportedPropertyEscapes++;
+    throw new SyntaxError('Invalid property escape');
+  }
+  return new RegExp(pattern,flags);
+}};
+vm.runInNewContext(fs.readFileSync(require.resolve('../pages/knowledge/vendor/runtime'),'utf8'),oldRuntime);
+assert.equal(unsupportedPropertyEscapes,1);
+assert.match(decodeURIComponent(oldRuntime.module.exports.math('x+\\alpha',false).url),/font-style="italic"/);
 const registry=require('../../web/tools/knowledge/core/registry.json');
 for(const spec of Object.values(registry).filter(row=>row.editor==='learning')){
   const block={type:spec.type,id:'sample',version:1,props:spec.defaults,fallback:'静态讲解'};
