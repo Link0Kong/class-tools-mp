@@ -276,13 +276,18 @@ async function run(outerTest) {
 
   await T('法律 C2：隐私政策覆盖 处理者/收集范围/敏感信息/第三方/跨境/保存/权利/联系方式 + 附件清单', async function () {
     const d = legal.privacy;
-    const all = d.blocks.map(function (b) { return b.text || b.title || b.headText || (b.lines || []).join(' '); }).join('\n');
+    const all = d.blocks.map(function (b) {
+      return [b.title, b.text, b.headText].concat(b.lines || []).filter(Boolean).join(' ');
+    }).join('\n');
     ['定义与适用范围', '处理者与联系方式', '我们处理哪些信息', '敏感个人信息', '委托处理、共享与公开披露', '数据出境',
       '存储地点与保存期限', '你的权利', '联系我们与投诉', '个人信息处理清单', '第三方 SDK / 服务'].forEach(function (s) {
       assert.ok(all.indexOf(s) >= 0, '缺少段落：' + s);
     });
     assert.ok(all.indexOf('香港') >= 0 && all.indexOf('oss-cn-hongkong') >= 0, '跨境/香港 OSS 段落');
-    assert.ok(all.indexOf('腾讯云 CloudBase') >= 0 && all.indexOf('阿里云 OSS') >= 0, '第三方服务段落');
+    assert.ok(all.includes('班级自建 PostgreSQL') && all.includes('阿里云 ECS'), '班级数据库托管服务');
+    assert.ok(all.includes('微信云开发（CloudBase）环境') && all.includes('订阅记录'), '微信订阅云服务');
+    assert.ok(!all.includes('腾讯云 CloudBase PostgreSQL') && !all.includes('ap-shanghai'), '不沿用旧班级数据库或地域');
+    assert.ok(all.includes('阿里云 OSS') && all.includes('班级课件') && all.includes('个人 PPT 转换机按任务取件'), '课件与个人转换分别说明');
     assert.ok(all.indexOf('Ko_Link@outlook.com') >= 0, '联系方式');
     assert.ok(all.indexOf('查阅') >= 0 && all.indexOf('删除') >= 0 && all.indexOf('撤回同意') >= 0, '用户权利');
     assert.ok(all.includes('任务 AI 整理') && all.includes('DeepSeek') && all.includes('本地日期'), '任务 AI 处理说明');
