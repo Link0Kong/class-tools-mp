@@ -15,7 +15,7 @@
     <view class="rollhint">点名字旁的「到」或「假」；已处理会自动沉到底部，再点一次可撤销。</view>
     <view class="row wrap" style="margin-top:16rpx">
       <touchable cls="m3-btn m3-btn--filled m3-btn--sm" bindtap="openPicker">选择名单</touchable>
-      <touchable cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="useDraw">沿用抽签名单</touchable>
+      <touchable id="rollUseDraw" cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="useDraw">沿用抽签名单</touchable>
       <view class="grow"></view>
       <touchable cls="m3-btn m3-btn--text m3-btn--sm" bindtap="reset">重置本轮</touchable>
       <touchable cls="m3-btn m3-btn--tonal m3-btn--sm" bindtap="openShare">分享统计</touchable>

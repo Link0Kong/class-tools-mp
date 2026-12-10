@@ -147,7 +147,7 @@
       <view class="grow"></view>
       <touchable cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="openShare">分享</touchable>
     </view>
-    <touchable cls="m3-btn m3-btn--filled m3-btn--block" bindtap="doGroup">{{groups.length ? '重新分组' : '开始分组'}}</touchable>
+    <touchable id="groupRun" cls="m3-btn m3-btn--filled m3-btn--block" bindtap="doGroup">{{groups.length ? '重新分组' : '开始分组'}}</touchable>
   </view>
 
   <!-- —— 班级名单选择（只来自 class_members，液态气泡）—— -->

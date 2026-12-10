@@ -9,7 +9,7 @@
       <view class="field__label">反馈内容</view>
       <textarea class="area" value="{{text}}" maxlength="500" placeholder="建议或问题，写在这里" placeholder-class="ph" bindinput="onText"></textarea>
     </view>
-    <touchable cls="m3-btn m3-btn--filled m3-btn--block" style="margin-top:8rpx" bindtap="submit">提交反馈</touchable>
+    <touchable id="feedbackSubmit" cls="m3-btn m3-btn--filled m3-btn--block" style="margin-top:8rpx" bindtap="submit">提交反馈</touchable>
   </view>
 
   <view class="section-gap"></view>

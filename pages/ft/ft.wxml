@@ -157,7 +157,7 @@
       <view class="grow"></view>
       <touchable cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="openShare">分享</touchable>
     </view>
-    <touchable cls="m3-btn m3-btn--filled m3-btn--block" bindtap="saveRec">保存记录</touchable>
+    <touchable id="fitnessSave" cls="m3-btn m3-btn--filled m3-btn--block" bindtap="saveRec">保存记录</touchable>
   </view>
 </view>
 

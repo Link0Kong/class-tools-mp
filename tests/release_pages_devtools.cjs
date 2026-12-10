@@ -36,7 +36,7 @@ function copyRuntime(relative) {
   if (!relative.endsWith('.js')) { fs.copyFileSync(source, target); return; }
   let code = fs.readFileSync(source, 'utf8');
   if (relative === 'app.js') code = code.replace('App({',
-    'App({ signInFixture: require("./fixture.js").signIn, signalUpdateFixture: require("./fixture.js").signalUpdate, updateStatsFixture: require("./fixture.js").counts,');
+    'App({ signInFixture: require("./fixture.js").signIn, signalUpdateFixture: require("./fixture.js").signalUpdate, updateStatsFixture: require("./fixture.js").counts, toastFixture: require("./fixture.js").toast,');
   if (/\bwx\b/.test(code)) {
     let fixture = path.relative(path.dirname(target), path.join(temp, 'fixture.js')).replaceAll('\\','/');
     if (!fixture.startsWith('.')) fixture = './' + fixture;
@@ -104,6 +104,121 @@ async function exerciseEditor(app,page) {
   console.log('PASS selected state, draft retained on update, sheet close and deferred restart');
 }
 
+async function tap(page,selector) {
+  await page.waitFor(selector);
+  await (await page.$(selector)).tap();
+}
+
+async function exerciseGroups(page,drawSeats) {
+  await until(()=>page.data('prevN'),n=>n===drawSeats.length,'previous draw available');
+  await (await page.$('.stepper__input')).input('4');
+  await tap(page,'#groupRun');
+  const groups=await until(()=>page.data('groups'),list=>list.length===4,'four groups');
+  const seats=groups.flatMap(group=>group.members.map(member=>member.n));
+  assert.deepEqual(seats.slice().sort((a,b)=>a-b),drawSeats.slice().sort((a,b)=>a-b));
+  assert.deepEqual(groups.map(group=>group.size).sort(),[2,2,3,3]);
+  console.log('PASS draw -> grouping: 10 unique seats, 4 groups of 3/3/2/2');
+}
+
+async function exerciseRoll(app,page) {
+  await tap(page,'#rollUseDraw');
+  await until(()=>page.data('sum'),sum=>sum.un===10,'ten unmarked attendees');
+  await tap(page,'.rbtn-in');
+  await until(()=>page.data('sum'),sum=>sum.inN===1,'mark present');
+  await tap(page,'.rbtn-ab');
+  await until(()=>page.data('sum'),sum=>sum.abN===1,'mark excused');
+  const returning=await app.reLaunch('/pages/roll/roll');
+  const counts=await until(()=>returning.data('sum'),sum=>sum && sum.inN===1 && sum.abN===1,'reopened attendance');
+  assert.deepEqual(counts,{inN:1,abN:1,un:8});
+  await tap(returning,'.rbtn-in.on');
+  await until(()=>returning.data('sum'),sum=>sum.inN===0 && sum.abN===1 && sum.un===9,'undo present');
+  console.log('PASS attendance: 10 seats -> 1 present / 1 excused / 8 unmarked, reopened and unmarked');
+}
+
+async function exerciseTasks(app,page) {
+  const title='离线验收任务';
+  await page.waitFor('.tk-quick-in');
+  await (await page.$('.tk-quick-in')).input(title);
+  await until(()=>page.data('quickTitle'),value=>value===title,'typed task');
+  await tap(page,'.tk-quick-plus');
+  const saved=await until(()=>page.data('tasks'),rows=>rows.some(item=>item.title===title),'offline local task');
+  const id=saved.find(item=>item.title===title).id;
+  await tap(page,'.tk-check');
+  await until(()=>page.data('doneTasks'),rows=>rows.some(item=>item.id===id && item.done),'mark task complete');
+  const returning=await app.reLaunch('/pages/task/task');
+  await until(()=>returning.data('doneTasks'),rows=>rows && rows.some(item=>item.id===id && item.done),'reopened completed task');
+  if (!await returning.data('doneOpen')) await tap(returning,'.tk-done-hd');
+  await tap(returning,'.tk-check');
+  await until(()=>returning.data('tasks'),rows=>rows.some(item=>item.id===id && !item.done),'reopened task marked incomplete');
+  console.log('PASS task: offline add, complete, page re-open with same ID, restore to pending');
+}
+
+async function exerciseFitness(app,page) {
+  await page.waitFor('.ft-input');
+  async function setField(index,value) {
+    const inputs=await page.$$('.ft-input');
+    await inputs[index].input(value);
+  }
+  await setField(0,'170');
+  await until(()=>page.data('form.h'),value=>value==='170','height captured');
+  await setField(1,'65');
+  await until(()=>page.data('res'),res=>res && res.total===15 && res.rows[0].s===100,'normal BMI contribution');
+  await tap(page,'#fitnessSave');
+  await until(()=>page.data('hist'),rows=>rows.length===1 && rows[0].total===15,'fitness history');
+  await setField(1,'90');
+  await until(()=>page.data('res'),res=>res && res.total===9 && res.rows[0].s===60,'recalculated BMI');
+  const returning=await app.reLaunch('/pages/ft/ft');
+  await until(()=>returning.data('form.w'),value=>value==='90','reopened fitness draft');
+  await tap(returning,'.ft-hist-act');
+  await until(()=>returning.data('res'),res=>res && res.total===15,'restored fitness record');
+  assert.equal(await returning.data('form.w'),'65');
+  console.log('PASS fitness: BMI weighted 15 -> 9, reopened draft and restored saved 15');
+}
+
+async function exerciseFeedback(app,page) {
+  const toast=()=>app.evaluate(()=>getApp().toastFixture());
+  await tap(page,'#feedbackSubmit');
+  await until(toast,msg=>msg==='写点反馈内容','empty feedback prompt');
+  const message='离线验收反馈';
+  await (await page.$('textarea')).input(message);
+  await until(()=>page.data('text'),text=>text===message,'feedback body');
+  await tap(page,'#feedbackSubmit');
+  await until(toast,msg=>msg==='暂时无法连接云端，请稍后重试','offline feedback prompt');
+  assert.equal(await page.data('text'),message);
+  assert.deepEqual(await page.data('list'),[]);
+  console.log('PASS feedback: empty validation, offline retry feedback, typed text retained');
+}
+
+async function exerciseTimetable(page) {
+  await until(()=>page.data('mine'),value=>value===true,'personal timetable');
+  if (await page.data('view')!=='week') await tap(page,'.seg');
+  await tap(page,'.crs');
+  const detail=await until(()=>page.data('detail'),value=>value && value.name==='模拟课程','timetable detail');
+  assert.equal(await page.data('showDetail'),true);
+  assert.equal(detail.room,'01104');
+  assert.equal(detail.teacher,'测试教师');
+  assert.match(detail.time,/周一 第1-2节/);
+  console.log('PASS offline timetable: personal course -> detail, room, teacher and period');
+}
+
+async function exerciseMap(page) {
+  await page.waitFor('.msearch');
+  async function select(query) {
+    await (await page.$('.msearch')).input(query);
+    await until(()=>page.data('results'),rows=>rows.some(row=>row.title.includes(query)),'map result '+query);
+    await tap(page,'.suggestion');
+  }
+  await select('图书馆');
+  await until(()=>page.data('sel'),value=>value && value.name==='图书馆','selected library');
+  assert.match(await page.data('routeMeta'),/米/);
+  await select('01104');
+  await until(()=>page.data('floorOpen'),value=>value===true,'selected indoor room');
+  assert.equal(await page.data('sel.name'),'自强楼');
+  assert.equal(await page.data('floor'),1);
+  assert.match(await page.data('roomInfo'),/01104/);
+  console.log('PASS map: library walking route, room 01104 -> teaching building floor 1');
+}
+
 async function run() {
   let app, port;
   try {
@@ -133,7 +248,9 @@ async function run() {
     assert.ok(await first.$('input'),'Identity form');
     console.log('PASS',first.path,'identity form');
     await app.evaluate(()=>{getApp().signInFixture();});
-    const routes=new Set(['pages/hw/hw','pages/draw/draw',...allPages(manifest).slice(1)]);
+    const routes=new Set(['pages/hw/hw','pages/draw/draw','pages/group/group','pages/roll/roll','pages/task/task',
+      'pages/ft/ft','pages/fb/fb',...allPages(manifest).slice(1)]);
+    let drawSeats;
     for (const route of routes) {
       const page=await app.reLaunch('/'+route);
       await page.waitFor(200);
@@ -144,9 +261,18 @@ async function run() {
         await page.waitFor('#drawRun');
         await (await page.$('#drawRun')).tap();
         await page.waitFor(500);
-        assert.ok((await page.data('rows')).length,'Draw result');
+        drawSeats=(await page.data('rows')).map(row=>row.n);
+        assert.equal(drawSeats.length,10);
+        assert.equal(new Set(drawSeats).size,10);
       }
       if (route==='pages/hw/hw') await exerciseEditor(app,page);
+      if (route==='pages/group/group') await exerciseGroups(page,drawSeats);
+      if (route==='pages/roll/roll') await exerciseRoll(app,page);
+      if (route==='pages/task/task') await exerciseTasks(app,page);
+      if (route==='pages/ft/ft') await exerciseFitness(app,page);
+      if (route==='pages/fb/fb') await exerciseFeedback(app,page);
+      if (route==='pages/tt/tt') await exerciseTimetable(page);
+      if (route==='pages/map/map') await exerciseMap(page);
       console.log('PASS',route);
     }
     assert.deepEqual(errors,[]);
