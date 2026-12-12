@@ -641,6 +641,12 @@ async function run(test) {
     ctx.apply(flow.getFlow().draw);
     ctx.openNames();
     assert.strictEqual(ctx.data.namesOpen, true);
+    ctx.fillNamesExample();
+    assert.strictEqual(ctx.data.namesSamples[0],'1 → 星河组');
+    ctx.onNamesInput({detail:{value:'3\t星河组\n99999，备用组\n3 海洋组'}});
+    assert.deepStrictEqual(ctx.data.namesSamples,['3 → 海洋组']);
+    assert.match(ctx.data.namesNote,/1 个号码不参与.*最后一行/);
+    assert.strictEqual(store.get().draw.names, '');
     ctx.onNamesInput({ detail: { value: '2 乙组\n1 甲组\n1 甲组2' } });
     assert.strictEqual(ctx.data.namesDraftN, 2, '实时计数 = 归一后的项数');
     ctx.clearNamesDraft();

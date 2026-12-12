@@ -102,7 +102,7 @@ function verifyUrl(id, base) {
  * ================================================================ */
 function normName(v) {
   let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-  if (s.length > NAME_LEN) s = s.slice(0, NAME_LEN);
+  if (s.length > NAME_LEN) s = Array.from(s).slice(0, NAME_LEN).join("");
   return s;
 }
 // 解析映射文本 → [{n,nm}]（升序、去重后值覆盖、≤300 项）
@@ -113,7 +113,7 @@ function parseNames(text) {
     const s = String(line).trim();
     if (!s) return;
     auto += 1;                                    // 「非空行序号」：第 k 个非空行 = k
-    const m = s.match(/^(\d{1,4})\s*[.,、:：=\-]?\s*(.+)$/);
+    const m = s.match(/^(\d{1,5})\s*[.,，、:：=\-]?\s*(.+)$/);
     const n = m ? parseInt(m[1], 10) : auto;
     const nm = normName(m ? m[2] : s);
     if (!isFinite(n) || n < 1 || !nm) return;

@@ -283,20 +283,27 @@ Page(shareflow.install({
   /* ---------------- 名称映射（契约 §3.1：每行「序号 名称」；映射 > 班级名单派生名 > ''） ---------------- */
   openNames() {
     const names = this.data.names||'';
-    this.setData({
-      namesOpen: true,
-      namesDraft: names,
-      namesDraftN: drawproof.parseNames(names).length
-    });
+    this.setData({namesOpen:true});
+    this.previewNames(names);
+  },
+  previewNames(text) {
+    const lo=Math.min(+this.data.start,+this.data.end),hi=Math.max(+this.data.start,+this.data.end);
+    const sel=(this.data.plan&&this._copiedSeats)||roster.selOf('draw'),excl=util.parseExcl(this.data.excl);
+    const preview=kit.namePreview(text,drawproof.parseNames(text),n=>
+      n>=lo&&n<=hi&&!excl.includes(n)&&(!sel.length||sel.includes(n)));
+    this.setData({namesDraft:text,namesDraftN:preview.count,namesUsed:preview.used,namesNote:preview.note,
+      namesSamples:preview.count?preview.samples:['1 → 星河组','2 → 海洋组']});
+  },
+  fillNamesExample(){
+    if(this.data.namesDraft.trim())return;
+    const numbers=this.buildPool().pool.filter(n=>n>0);
+    if(!numbers.length){util.toast('请先选择可参与的号码');return;}
+    this.previewNames(kit.nameExample(numbers));
   },
   closeNames() { this.setData({ namesOpen: false }); },
   noop() { /* 弹层内点按阻止冒泡 */ },
-  onNamesInput(e) {
-    const v = String((e && e.detail && e.detail.value) || '');
-    this.setData({ namesDraft: v, namesDraftN: drawproof.parseNames(v).length });
-  },
-  // 清空 = 清空弹层输入（不落盘）；要点保存才生效（避免误触清掉已保存映射）
-  clearNamesDraft() { this.setData({ namesDraft: '', namesDraftN: 0 }); },
+  onNamesInput(e) {this.previewNames(String((e && e.detail && e.detail.value) || ''));},
+  clearNamesDraft() {this.previewNames('');},
   saveNames() {
     const text = drawproof.normNamesText(this.data.namesDraft || '');
     const n = drawproof.parseNames(text).length;
@@ -309,7 +316,7 @@ Page(shareflow.install({
     });
     // 映射变化 → 立即重绘结果名称（映射 > 班级名单派生名）
     if (flow.getFlow().draw) this.apply(flow.getFlow().draw);
-    util.toast(n ? ('已保存映射 ' + n + ' 项') : '已清空映射');
+    util.toast(n ? '已保存，下次抽签生效' : '已清空号码名称');
   },
 
   /* ---------------- 抽签（每次点击 = 1 条云端存证，契约 §2/§3.2） ---------------- */
@@ -321,7 +328,7 @@ Page(shareflow.install({
       const p=d.params;
       this._copiedSeats=p.rosterN?d.pool:[];
       this.setData({title:p.title,start:p.range[0],end:p.range[1],count:p.count,excl:p.excl.join(','),
-        dup:p.dup,names:drawproof.namesText(d.labels),namesSum:d.labels.length+' 项',selCount:this._copiedSeats.length,
+        dup:p.dup,names:drawproof.namesText(d.labels),namesN:d.labels.length,namesSum:d.labels.length+' 项',selCount:this._copiedSeats.length,
         rosterSel:this._copiedSeats,selChips:this._copiedSeats.map(n=>({seat:n,name:''})),selMore:0});
     }catch(e){this._source=null;util.toast('复制失败，请重新选择预约');}
   },

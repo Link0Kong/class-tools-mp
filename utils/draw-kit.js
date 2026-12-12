@@ -39,13 +39,24 @@
     const result={}; let next=1;
     for (const line of String(text||'').split(/\r?\n/)) {
       const s=line.trim(); if(!s) continue;
-      const match=s.match(/^(\d{1,5})(?:\s+|[.:：、=\-]\s*)(.+)$/);
+      const match=s.match(/^(\d{1,5})(?:\s+|[.,，:：、=\-]\s*)(.+)$/);
       const n=match?Number(match[1]):next, nm=(match?match[2]:s).trim();
-      if(n>99999||!nm||Array.from(nm).length>40) throw Error('每个序号名称限 1 到 40 字');
+      if(n>99999||!nm||Array.from(nm).length>40) throw Error('每个名称请填写 1 到 40 个字');
       result[n]=nm; next=Math.max(next,n+1);
     }
-    if(Object.keys(result).length>300)throw Error('名称映射最多 300 项');
+    if(Object.keys(result).length>300)throw Error('最多可给 300 个号码起名');
     return Object.keys(result).map(n=>({n:+n,nm:result[n]}));
+  }
+  function nameExample(numbers) {
+    return numbers.slice(0,3).map((n,i)=>n+' '+['星河组','海洋组','森林组'][i]).join('\n');
+  }
+  function namePreview(text,labels,eligible) {
+    const lines=String(text||'').split(/\r?\n/).filter(s=>s.trim()).length;
+    const active=labels.filter(x=>eligible(x.n)),missing=labels.length-active.length,notes=[];
+    if(missing)notes.push(missing+' 个号码不参与本次抽签');
+    if(lines>labels.length)notes.push('请检查重复或无效的号码，同一号码只保留最后一行');
+    return {count:labels.length,used:active.length,note:notes.join('。'),
+      samples:(active.length?active:labels).slice(0,3).map(x=>x.n+' → '+x.nm)};
   }
   function rows(numbers,labels) {
     const map=labelsOf(labels);
@@ -212,5 +223,5 @@
   function file(data,i) {
     return '抽签_'+title(data.title).replace(/[\\/:*?"<>|]/g,'_')+'_'+time(data.generated).replace(/\D/g,'')+'_'+String(i+1).padStart(3,'0')+'.png';
   }
-  return {title,time,due,remaining,states,link,version,mapping,labelsOf,rows,select,verify,verifySchedule,sha,qr,pages,paint,file,replay};
+  return {title,time,due,remaining,states,link,version,mapping,nameExample,namePreview,labelsOf,rows,select,verify,verifySchedule,sha,qr,pages,paint,file,replay};
 });

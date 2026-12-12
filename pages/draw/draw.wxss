@@ -32,7 +32,7 @@
 .nm-x { width: 72rpx; height: 72rpx; display: flex; align-items: center; justify-content: center;
   font-size: 44rpx; color: var(--md-on-surface-variant); }
 .nm-hint { margin: 4rpx 0 12rpx; font-size: 24rpx; color: var(--md-on-surface-variant); }
-.nm-text { box-sizing: border-box; width: 100%; min-height: 260rpx; max-height: 520rpx; padding: 20rpx 24rpx;
+.nm-text { box-sizing: border-box; width: 100%; height: 200rpx; margin: 12rpx 0; padding: 20rpx 24rpx;
   border-radius: var(--md-shape-sm); background: var(--md-surface-container-high);
   font-size: 28rpx; line-height: 1.5; color: var(--md-on-surface); }
 .nm-count { margin-top: 12rpx; font-size: 24rpx; color: var(--md-on-surface-variant); }
@@ -44,3 +44,8 @@
 .draw-cell{padding:22rpx 8rpx;background:var(--md-sys-color-surface-container,#e3f2ee);border-radius:22rpx;text-align:center;word-break:break-all}
 .draw-n{font-size:42rpx;font-weight:700;color:var(--md-sys-color-primary,#126557)}
 .few .draw-n{font-size:64rpx}
+
+.nm-scroll{max-height:56vh;min-height:0}
+.nm-hd .nm-example{color:var(--md-primary);background:var(--md-surface-container-high);margin:0}
+.nm-preview{margin:20rpx 0;padding:20rpx;border-radius:20rpx;background:var(--md-surface-container-high);font-size:26rpx}
+.nm-sample{display:inline-block;max-width:100%;margin:10rpx 14rpx 0 0;font-weight:600;color:var(--md-primary);word-break:break-all}

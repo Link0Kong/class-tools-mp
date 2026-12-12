@@ -4,7 +4,7 @@
 
   <view class="page-head">
     <view class="t-headline-m">抽签</view>
-    <view class="t-body-m muted">抽号 · 剔除补抽 · 存证与分享</view>
+    <view class="t-body-m muted">立即抽签，或约好时间让系统自动抽签</view>
   </view>
 
   <view class="section-gap"></view>
@@ -27,8 +27,8 @@
       <!-- —— 参数卡片 —— -->
       <view class="m3-card m3-card--elevated enter enter-1">
         <view class="m3-card__head">
-          <view class="t-title-m">抽签参数</view>
-          <view class="pill pill--neutral">{{plan?'全班可见':'本机'}}</view>
+          <view class="t-title-m">抽签设置</view>
+          <view class="pill pill--neutral">{{plan?'全班可见':'立即抽签'}}</view>
         </view>
 
         <view class="row wrap">
@@ -40,13 +40,13 @@
         <view class="field"><view class="field__label">抽签名称 · 最多 40 字</view>
           <view class="field__ctrl"><input class="field__input" data-k="title" value="{{title}}" placeholder="随机抽签" bindinput="onInput" /></view></view>
         <view wx:if="{{plan}}" class="field">
-          <view class="field__label">开奖时间（北京）</view>
+          <view class="field__label">开奖时间（北京时间）</view>
           <view class="row"><picker mode="date" value="{{date}}" data-k="date" bindchange="onInput"><view class="m3-chip">{{date}} ▾</view></picker>
           <picker mode="time" value="{{clock}}" data-k="clock" bindchange="onInput"><view class="m3-chip">{{clock}} ▾</view></picker></view>
-          <view class="field__hint">全班可见，发布后锁定配置。开奖前可取消，关闭小程序后仍自动抽签。</view>
+          <view class="field__hint">发布后不能修改，开奖前可取消重建。关闭小程序后仍会按时开奖。</view>
         </view>
         <view class="field">
-          <view class="field__label">范围</view>
+          <view class="field__label">号码范围</view>
           <view class="row">
             <view class="field__ctrl grow"><input class="field__input" type="number" data-k="start" value="{{start}}" bindinput="onNum" /></view>
             <text class="muted" style="padding:0 20rpx">–</text>
@@ -55,7 +55,7 @@
         </view>
 
         <view class="field">
-          <view class="field__label">抽取个数</view>
+          <view class="field__label">抽几个</view>
           <view class="field__ctrl"><input class="field__input" type="number" data-k="count" value="{{count}}" bindinput="onNum" /></view>
         </view>
 
@@ -65,17 +65,17 @@
         </view>
 
         <view class="field">
-          <view class="field__label">排除序号</view>
+          <view class="field__label">排除号码（选填）</view>
           <view class="field__ctrl"><input class="field__input" data-k="excl" value="{{excl}}" placeholder="如 3,7,10-12" placeholder-class="ph" bindinput="onInput" /></view>
-          <view class="field__hint">支持逗号与区间：3,7,10-12</view>
+          <view class="field__hint">这样会跳过 3、7、10、11、12 号。</view>
         </view>
 
         <view class="field">
           <view class="field__label">结果排序</view>
           <view class="row wrap">
             <touchable cls="m3-chip {{sort === 'draw' ? 'm3-chip--selected' : ''}}" data-v="draw" bindtap="setSort">抽取顺序</touchable>
-            <touchable cls="m3-chip {{sort === 'num' ? 'm3-chip--selected' : ''}}" data-v="num" bindtap="setSort">序号升序</touchable>
-            <touchable cls="m3-chip {{sort === 'desc' ? 'm3-chip--selected' : ''}}" data-v="desc" bindtap="setSort">从大到小</touchable>
+            <touchable cls="m3-chip {{sort === 'num' ? 'm3-chip--selected' : ''}}" data-v="num" bindtap="setSort">号码升序</touchable>
+            <touchable cls="m3-chip {{sort === 'desc' ? 'm3-chip--selected' : ''}}" data-v="desc" bindtap="setSort">号码降序</touchable>
             <touchable cls="m3-chip {{sort === 'rand' ? 'm3-chip--selected' : ''}}" data-v="rand" bindtap="setSort">随机打乱</touchable>
           </view>
         </view>
@@ -83,14 +83,14 @@
         <view class="field field--row field__row-divider">
           <view class="col grow">
             <text class="t-body-l">允许重复</text>
-            <text class="field__hint">{{dup ? '重复抽到的序号会保留' : '同一序号只出现一次'}}</text>
+            <text class="field__hint">{{dup ? '同一号码可以多次抽中' : '每个号码最多抽中一次'}}</text>
           </view>
           <switch checked="{{dup}}" color="{{th.primary}}" bindchange="onSwitch" />
         </view>
 
-        <view class="field field--row field__row-divider">
+        <view wx:if="{{!plan}}" class="field field--row field__row-divider">
           <view class="col grow">
-            <text class="t-body-l">剔除后自动重抽</text>
+            <text class="t-body-l">移除后自动补抽</text>
           </view>
           <switch checked="{{autoRe}}" color="{{th.primary}}" bindchange="setAutoRe" />
         </view>
@@ -98,7 +98,7 @@
         <view class="field field--row">
           <view class="col grow">
             <text class="t-body-l">参与名单</text>
-            <text class="field__hint">{{selCount ? '已选 ' + selCount + ' 人 · 只从名单中抽' : '未选择 · 只抽序号'}}</text>
+            <text class="field__hint">{{selCount ? '已选 ' + selCount + ' 人 · 只从名单中抽' : '不选名单时，按号码范围抽'}}</text>
           </view>
           <touchable cls="m3-btn m3-btn--tonal m3-btn--sm" bindtap="openPicker">选择名单</touchable>
         </view>
@@ -112,8 +112,8 @@
         <!-- 名称映射（契约 web/draw/CONTRACT.md §3.1：每行「序号 名称」；优先级 映射 > 班级名单 > 空） -->
         <view class="field field--row" style="margin-bottom:0">
           <view class="col grow">
-            <text class="t-body-l">名称映射</text>
-            <text class="field__hint">{{namesSum}} · 结果名称优先用映射</text>
+            <text class="t-body-l">给号码起名</text>
+            <text class="field__hint">{{namesN ? '已起名 '+namesN+' 个' : '例如 1 号显示为「星河组」'}} · 不改变参与范围</text>
           </view>
           <touchable cls="m3-btn m3-btn--tonal m3-btn--sm" bindtap="openNames">编辑</touchable>
         </view>
@@ -133,7 +133,7 @@
         <empty-state wx:if="{{state === 'empty'}}" icon="🎲" title="还没有抽签结果" text="设置好参数后点下面的按钮开始" action-text="开始抽签" bind:action="doDraw"></empty-state>
 
         <block wx:else>
-          <view class="t-body-m muted">可用序号池 {{poolLen}} 个<text wx:if="{{selCount}}"> · 参与名单 {{selCount}} 人</text><text wx:if="{{cfg}}"> · 范围 {{cfg.range}}</text></view>
+          <view class="t-body-m muted">共 {{poolLen}} 个号码参与<text wx:if="{{selCount}}"> · 参与名单 {{selCount}} 人</text><text wx:if="{{cfg}}"> · 范围 {{cfg.range}}</text></view>
           <!-- 存证状态（契约 §3.2：存证中… / 已存证 · 今日第 N 次（全班今日共 M 次） / 未存证（网络不可用）） -->
           <view wx:if="{{proofText}}" class="proof-line proof-line--{{proofCls}}">
             <text class="proof-line__text">{{proofText}}</text>
@@ -155,7 +155,7 @@
               <view class="m3-li">
                 <view class="idx-badge">{{item.n}}</view>
                 <view class="m3-li__body">
-                  <view class="m3-li__title ellipsis">{{item.nm || '（无名单对应）'}}</view>
+                  <view class="m3-li__title ellipsis">{{item.nm || '仅显示号码'}}</view>
                 </view>
                 <view class="m3-li__trail t-label-m muted">左滑删除</view>
               </view>
@@ -196,18 +196,29 @@
     <view class="sheet nm-sheet" catchtap="noop">
       <view class="sheet__grabber"></view>
       <view class="nm-hd">
-        <text class="nm-t">名称映射</text>
+        <text class="nm-t">给号码起名</text>
         <view class="nm-x" bindtap="closeNames" aria-role="button" aria-label="关闭">×</view>
       </view>
-      <view class="nm-hint">每行：序号 名称</view>
-      <textarea class="nm-text" value="{{namesDraft}}" maxlength="6000" auto-height
-                placeholder="1 第一组" placeholder-class="ph" bindinput="onNamesInput"></textarea>
-      <view class="nm-count">{{namesDraftN ? '已映射 ' + namesDraftN + ' 项' : '未映射'}}</view>
+      <scroll-view scroll-y class="nm-scroll">
+        <view class="nm-hint">只改变抽中时显示的名称，不改变抽签范围。</view>
+        <view class="nm-hd"><text>每行填一个号码和名称</text>
+          <button size="mini" wx:if="{{!namesDraft}}" class="nm-example" bindtap="fillNamesExample">填入示例</button>
+        </view>
+        <textarea class="nm-text" value="{{namesDraft}}" maxlength="15000" cursor-spacing="36"
+                  placeholder="{{'1 星河组\n2 海洋组\n3 森林组'}}" placeholder-class="ph" bindinput="onNamesInput"></textarea>
+        <view class="nm-hint">用空格分开，也可以粘贴表格的两列。只填名称时，从 1 号开始依次编号。</view>
+        <view class="nm-preview">
+          <view>{{namesDraftN ? '本次可用 '+namesUsed+' 个名称' : '显示示例'}}</view>
+          <view class="nm-sample" wx:for="{{namesSamples}}" wx:key="*this">{{item}}</view>
+          <view wx:if="{{namesNote}}" class="nm-count">{{namesNote}}</view>
+        </view>
+        <view class="nm-hint">名称会显示在班内记录和分享图上，请用组名或代号。保存后从下一次抽签生效。</view>
+      </scroll-view>
       <view class="nm-ft">
         <touchable cls="m3-btn m3-btn--text m3-btn--sm" bindtap="clearNamesDraft">清空</touchable>
         <view class="grow"></view>
         <touchable cls="m3-btn m3-btn--text m3-btn--sm" bindtap="closeNames">取消</touchable>
-        <touchable cls="m3-btn m3-btn--filled m3-btn--sm" bindtap="saveNames">保存</touchable>
+        <touchable cls="m3-btn m3-btn--filled m3-btn--sm" bindtap="saveNames">保存名称</touchable>
       </view>
     </view>
   </block>

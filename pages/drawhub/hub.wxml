@@ -37,13 +37,13 @@
         <view>发布于 {{created}}</view><view wx:if="{{cancelled}}">取消于 {{cancelled}}</view>
         <view class="actions">
           <button wx:if="{{canCancel}}" size="mini" bindtap="cancel">取消预约</button>
-          <button size="mini" bindtap="clone">复制配置重新预约</button>
+          <button size="mini" bindtap="clone">用相同设置再约一次</button>
           <button wx:if="{{source}}" size="mini" data-id="{{source}}" bindtap="detail">查看原预约</button>
           <button wx:for="{{copies}}" wx:key="*this" size="mini" data-id="{{item}}" bindtap="detail">后续预约 {{index+1}}</button>
         </view>
       </view>
       <view class="box" wx:if="{{range}}" bindtap="toggle" data-key="showRules">抽签规则 · {{dup?'允许重复':'不重复'}} ▾
-        <view wx:if="{{showRules}}">范围 {{range}}　排除 {{excl}}<view>候选号码 {{pool}}</view></view>
+        <view wx:if="{{showRules}}">范围 {{range}}　排除 {{excl}}<view>参与号码 {{pool}}</view></view>
       </view>
       <view class="box" wx:if="{{history.length}}">原始结果 {{original}}<view wx:for="{{history}}" wx:key="index">{{item}}</view></view>
       <view class="box" wx:if="{{tech}}" bindtap="toggle" data-key="showHash">技术核验 ▾<view wx:if="{{showHash}}" class="code">{{recordId}}<view>{{tech}}</view></view></view>
