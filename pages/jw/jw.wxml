@@ -2,10 +2,26 @@
 <view class="page jw {{themeClass}}">
   <view class="panel">
     <text class="title">我的教务</text>
-    <text class="muted copy">输入当前班级账号对应的教务密码，查看本人学业记录。查询结果可在十分钟内取回。</text>
+    <text class="muted copy">每小时最多 3 次，多选合查只计 1 次。离开后清除本页记录。</text>
+    <view class="modes">
+      <button class="{{mode==='all'?'active':''}}" data-mode="all" bindtap="changeMode">一键查全</button>
+      <button class="{{mode==='pick'?'active':''}}" data-mode="pick" bindtap="changeMode">按需查询</button>
+      <button class="{{mode==='rooms'?'active':''}}" data-mode="rooms" bindtap="changeMode">空教室</button>
+    </view>
+    <view class="options" wx:if="{{mode==='pick'}}">
+      <button wx:for="{{picks}}" wx:key="id" class="{{item.checked?'active':''}}" data-i="{{index}}" bindtap="togglePick">{{item.checked?'✓ ':''}}{{item.title}}</button>
+    </view>
+    <view wx:if="{{mode==='rooms'}}">
+      <view class="links">
+        <picker mode="date" value="{{date}}" data-field="date" bindchange="changeRoom"><view class="term">{{date}} ▾</view></picker>
+        <picker range="{{periods}}" value="{{first-1}}" data-field="first" bindchange="changeRoom"><view class="term">第{{first}}节 ▾</view></picker>
+        <picker range="{{periods}}" value="{{last-1}}" data-field="last" bindchange="changeRoom"><view class="term">至{{last}}节 ▾</view></picker>
+      </view>
+      <text class="muted copy">仅展示校方明确确认整个时段均空闲的教室。</text>
+    </view>
     <input password maxlength="128" value="{{pwd}}" bindinput="setPassword" placeholder="教务密码" bindconfirm="submit" />
-    <button class="action" disabled="{{busy}}" loading="{{busy}}" bindtap="submit">查询我的教务</button>
-    <view class="links"><button id="jwTimetable" size="mini" bindtap="timetable">打开课表</button><button size="mini" bindtap="official">复制学校办理网址</button></view>
+    <button class="action" disabled="{{busy}}" loading="{{busy}}" bindtap="submit">{{mode==='all'?'查询全部个人栏目':mode==='pick'?'查询选中栏目':'查询空教室'}}</button>
+    <view class="links"><button id="jwTimetable" size="mini" bindtap="timetable">打开课表</button><button size="mini" bindtap="official">复制校方认证与办理网址</button></view>
     <text class="copy" wx:if="{{message}}">{{message}}</text>
   </view>
   <view class="panel" wx:if="{{cards.length && selected < 0}}">
@@ -30,9 +46,14 @@
       <view class="band" wx:for="{{chart.points}}" wx:key="key"><text>{{item.label}}</text><progress percent="{{item.percent}}" stroke-width="6" activeColor="#4e9082"/><text>{{item.value}}{{chart.unit}}</text></view>
     </view>
     <picker wx:if="{{hasDays}}" range="{{days}}" value="{{day}}" bindchange="chooseDay"><view class="term">按星期看课 · {{days[day]}} ▾</view></picker>
+    <picker wx:if="{{weeks.length>1}}" range="{{weeks}}" value="{{week}}" bindchange="chooseWeek"><view class="term">教学周 · {{weeks[week]}} ▾</view></picker>
+    <text wx:if="{{charts.length && (filter || day || week)}}" class="muted copy">图表统计所选学期，筛选仅影响明细。</text>
     <input value="{{filter}}" bindinput="search" placeholder="筛选课程、学期或地点"/>
     <text class="muted copy">{{count}}</text>
-    <view class="record" wx:for="{{rows}}" wx:key="key"><text class="strong">{{item.title}}</text><text class="highlight" wx:if="{{item.highlight}}">{{item.highlight}}</text><text class="detail" wx:if="{{item.detail}}">{{item.detail}}</text></view>
+    <view class="record" wx:for="{{rows}}" wx:key="key"><text class="strong">{{item.title}}</text><text class="highlight" wx:if="{{item.highlight}}">{{item.highlight}}</text><view class="fields" wx:if="{{item.fields.length}}">
+      <view wx:for="{{item.fields}}" wx:for-item="field" wx:key="label" class="{{field.value.length>25?'long':''}}">
+        <text class="muted">{{field.label}}</text><text class="strong">{{field.value}}</text>
+      </view></view><text class="detail" wx:if="{{item.detail}}">{{item.detail}}</text></view>
     <view class="links" wx:if="{{page||more}}"><button size="mini" disabled="{{!page}}" data-step="-1" bindtap="move">上一页</button><text>{{page+1}}</text><button size="mini" disabled="{{!more}}" data-step="1" bindtap="move">下一页</button></view>
   </view>
 </view>

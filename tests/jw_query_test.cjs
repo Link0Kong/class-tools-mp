@@ -59,3 +59,54 @@ test('学期和星期交叉筛选使用同一组记录，图表保留校方刻�
   assert.deepEqual(result.charts[0].points.map(p => p.percent), [70.5,0]);
   assert.equal(cards({sections:[section]})[0].status, '部分已读 · 3 条');
 });
+
+const {merge, request, choices, note} = require('../pages/jw/model');
+test('多选一次提交，校验日期与节次，不回退为查全', async () => {
+  const calls = [];
+  const task = create(async (name, body) => {
+    calls.push([name,body]); return {ok:false,reason:'worker'};
+  }, ()=>'qa',()=>{});
+  await task.start('synthetic',request('pick',['grades','exams']));
+  assert.deepEqual(calls,[['jw_query_start_selected',{p_pwd:'synthetic',p_sections:['grades','exams']}]]);
+  assert.throws(()=>request('pick',[]));
+  assert.throws(()=>request('rooms',[],'2026-02-31',1,2));
+  assert.throws(()=>request('rooms',[],'2026-12-12',3,2));
+  assert.equal(request('rooms',[],'2026-12-12',3,4).p_last,4);
+});
+test('独立补查、过期安排、失败标记、明确空值和空教室清除',()=>{
+  const at='2026-12-12T01:00:00Z';
+  const report = (id,state='ready')=>({fetchedAt:at,sections:[{id,state,title:id,items:state==='empty'?[]:[{title:'甲'}]}]});
+  const exam = report('exams');
+  exam.sections[0].events=Array.from({length:9},(_,i)=>({sectionId:'exams',when:'2026-12-1'+(i+1),title:'考试'+i,detail:''}));
+  const a = merge(null,exam,null);
+  assert.equal(a.agenda.length,8);
+  assert.equal(a.agenda[0].title,'考试1');
+  const b = merge(a,report('grades'),request('pick',['grades']));
+  assert.equal(b.sections.length,2);
+  assert.equal(b.sections[0].stale,false);
+  const c = merge(b,null,request('pick',['exams']));
+  assert.match(note(c.sections[0]),/刷新失败.*09:00/);
+  assert.equal(c.sections[1].stale,false);
+  const d = merge(c,report('exams','empty'),request('pick',['exams']));
+  assert.deepEqual(d.sections[0].items,[]);
+  assert.equal(d.agenda.length,0);
+  const e = merge(d,report('rooms'),request('rooms',[],'2026-12-12',1,2));
+  assert.equal(choices(e).length,9);
+  assert(!merge(e,null,{p_sections:['rooms']}).sections.some(s=>s.id==='rooms'));
+});
+test('按周过滤不改动学期统计',()=>{
+  assert.equal(view({items:[{title:'甲',weeks:[1,2]},{title:'乙',weeks:[3]}]},'',25,'',0,3).rows[0].title,'乙');
+});
+
+test('只采用请求范围内的栏目，清理失效菜单，空栏目不恢复旧安排',()=>{
+  const at='2026-12-12T01:00:00Z';
+  const extra={id:'personal_0123456789ab',title:'个人活动学时',items:[{title:'见习',fields:[{label:'学时',value:'15'}]}],state:'ready'};
+  const a=merge(null,{fetchedAt:at,sections:[extra,{id:'rooms',title:'空教室',items:[],state:'empty'}]},request('pick',['other']));
+  assert.equal(a.sections.length,1);
+  assert.equal(view(a.sections[0],'15',25).matched,1);
+  const b=merge(a,{fetchedAt:at,sections:[{...extra,state:'unavailable',reason:'not_offered',items:[]}]},request('pick',[extra.id]));
+  assert.equal(b.sections[0].items.length,0);
+  const cleared=merge(a,{fetchedAt:at,sections:[{...extra,items:[],state:'empty'}],
+    agenda:[{sectionId:extra.id,when:'2026-12-15',title:'已撤销'}]},null);
+  assert.deepEqual(cleared.agenda,[]);
+});

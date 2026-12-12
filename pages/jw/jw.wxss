@@ -16,3 +16,12 @@
 .band {font-size:24rpx;}.band text:first-child {width:37%;overflow-wrap:anywhere;}.band progress {flex:1;}
 .record {padding:18rpx 0;border-top:1rpx solid var(--md-outline-variant);}
 .detail {white-space:pre-line;color:var(--md-on-surface-variant);overflow-wrap:anywhere;}
+
+.modes,.options,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12rpx;margin:16rpx 0}
+.modes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.modes button,.options button,.fields view{background:var(--md-surface-container-high);color:var(--md-on-surface);border-radius:16rpx;padding:20rpx 12rpx;font-size:26rpx;line-height:1.5;overflow-wrap:anywhere}
+.modes button,.options button{width:100%;margin:0}
+.jw button.active{background:var(--md-primary);color:var(--md-on-primary)}
+.fields text{display:block}
+.fields .long{grid-column:1/-1}
+.fields .muted{font-size:22rpx;margin-bottom:6rpx}
