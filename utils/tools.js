@@ -52,6 +52,7 @@ function toSyncKeys(list) {
 }
 
 const TOOLS = [
+  { key: 'chsi', name: '学信网', ico: '🎓', icoImg: '/images/tool-tt.png', meta: '学籍 · 学历 · 学位', desc: '本机导入验证报告，查看个人教育经历，可选加密同步', url: '/pages/chsi/chsi', tab: false, tone: 'primary' },
   { key: 'jw', name: '教务', ico: '🎓', icoImg: '/images/tool-tt.png', meta: '成绩 · 课表 · 空教室', desc: '一键查全或按栏目查询本人记录，按日期和节次查询校方确认的空教室', url: '/pages/jw/jw', tab: false, tone: 'primary' },
   { key: 'tt',   name: '课表',   ico: '📅', icoImg: '/images/tool-tt.png', meta: '周次 · 下一节课', desc: '班级课表与下一节课；教务自动同步，全员查看', url: '/pages/tt/tt', tab: false, tone: 'primary' },
   { key: 'hw',   name: '任务',   ico: '✓', icoImg: '/images/tool-task.png', meta: '个人任务 · 班级作业 · 云同步', desc: '个人任务与班级作业统一入口：分组、步骤备注、附件、截止提醒、重复；班级作业/通知可加入任务', url: '/pages/task/task', tab: false, tone: 'primary' },

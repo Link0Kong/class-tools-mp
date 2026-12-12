@@ -390,7 +390,8 @@ const fakeCanvas = (() => {
     assert.deepStrictEqual(tools.quickList(4).map((t) => t.key), ['draw', 'hw', 'tt', 'nt']);
     assert.strictEqual(tools.quickList(99).length, 4, 'quickList 最多 4 个（勾选集合本身 ≤4）');
     // 2026-11-22 分组拆分：draw 与 group 是两个独立工具（group 紧跟 draw，可勾选进首页）
-    assert.deepStrictEqual(tools.catalog().map((t) => t.key), ['draw', 'hw', 'tt', 'nt', 'ft', 'roll', 'bz', 'jw', 'group', 'power', 'water', 'file', 'map', 'knowledge', 'stats', 'diag']);
+    assert.deepStrictEqual(tools.catalog().map((t) => t.key), ['draw', 'hw', 'tt', 'nt', 'ft', 'roll', 'bz', 'chsi', 'jw', 'group', 'power', 'water', 'file', 'map', 'knowledge', 'stats', 'diag']);
+    assert.strictEqual(tools.toolOf('chsi').url, '/pages/chsi/chsi');
     assert.strictEqual(tools.toolOf('draw').name, '抽签');
     assert.strictEqual(tools.toolOf('group').name, '分组');
     assert.strictEqual(tools.toolOf('group').url, '/pages/group/group');

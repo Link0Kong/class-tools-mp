@@ -1,0 +1,17 @@
+<page-meta page-style="{{themeStyle}}"></page-meta>
+<view class="archive {{themeClass}}">
+  <view class="status" wx:if="{{status}}">{{status}}</view>
+  <view class="piece {{card.kind}}" wx:for="{{blocks}}" wx:for-item="card" wx:key="key">
+    <view class="title">{{card.title}}</view>
+    <view class="note">{{card.note}}</view>
+    <image wx:if="{{card.image}}" class="portrait" mode="aspectFit" src="{{card.image}}" aria-label="{{card.kind==='qr'?'授权二维码':'档案照片'}}" />
+    <view wx:for="{{card.lines}}" wx:key="key" class="row">
+      <view class="caption">{{item.label}}</view>
+      <view class="value"><text user-select="{{true}}">{{item.value}}</text><view class="origin" wx:if="{{item.source}}">{{item.source}}</view></view>
+    </view>
+    <input wx:if="{{card.input}}" password maxlength="128" value="{{field}}" placeholder="{{card.input}}" bindinput="typed" />
+    <view class="actions">
+      <button wx:for="{{card.buttons}}" wx:key="id" size="mini" disabled="{{busy}}" data-id="{{item.id}}" bindtap="click">{{item.label}}</button>
+    </view>
+  </view>
+</view>
