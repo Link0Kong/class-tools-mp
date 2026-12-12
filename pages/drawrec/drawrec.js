@@ -40,12 +40,17 @@ Page({
     options = options || {};
     let id = String(options.id || '');
     try { id = decodeURIComponent(id); } catch (e) { /* 保持原串 */ }
+    if(/^d[0-9a-z]{8,31}$/.test(id)){
+      this._redirect=true;
+      wx.redirectTo({url:'/pages/drawhub/hub?id='+id+(options.rev!=null?'&rev='+encodeURIComponent(options.rev):'')});return;
+    }
     this._id = id;
     if (!identity.has()) { this.setData({ state: 'denied' }); return; }
     if (id) this.setData({ state: 'loading', detailId: id });
     else this.setData({ state: 'loading' });
   },
   onShow() {
+    if(this._redirect)return;
     share.enable();
     if (!identity.ensure()) return;
     this._dead = false;
@@ -113,9 +118,7 @@ Page({
   openRecord(e) {
     const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || '');
     if (!id) return;
-    this._id = id;
-    this.setData({ fromList: true, detailId: id, state: 'loading' });
-    this.loadDetail(id, true);
+    wx.navigateTo({url:'/pages/drawhub/hub?id='+encodeURIComponent(id)});
   },
   backToList() {
     this._id = '';

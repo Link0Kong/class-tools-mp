@@ -154,6 +154,54 @@ function withFixedRandom(fn, r) {
 
 /* ================================================================ */
 async function run(test) {
+  await test('DRAW 预约与核验：扫码、事件版本、分享、相册、篡改与未登录回跳', async function(){
+    const C=createCtx(),prior=global.wx;
+    purge();global.wx=C.wxMock;
+    C.wxMock.setNavigationBarTitle=()=>{};
+    const id='d1234abcd',seed='0123456789abcdef';
+    try {
+      const k=R('utils/draw-kit.js'),api=R('utils/drawproof.js');
+      assert.strictEqual(k.time(k.due('2026-12-15','18:00')),'2026-12-15 18:00:00');
+      assert.strictEqual(k.title('  '),'随机抽签');
+      assert.throws(()=>k.title('🌿'.repeat(41)));
+      const hub=loadPageDef('pages/drawhub/hub');
+      const login=pageCtx(hub);
+      login.onLoad({id,rev:'0'});
+      assert.ok(C.navLog().pop().endsWith('?drawId='+id+'&drawRev=0'));
+      C.setIdentity();
+      const draw=pageCtx(loadPageDef('pages/draw/draw'));
+      C.wxMock.scanCode=({success})=>success({result:k.link(id,0)});
+      draw.scanDraw();
+      assert.ok(C.navLog().pop().endsWith('hub?id='+id+'&rev=0'));
+      C.wxMock.scanCode=({success})=>success({result:'https://tool.furina.fun/#verify='+id});
+      draw.scanDraw();
+      assert.ok(C.navLog().pop().endsWith('hub?id='+id));
+      const page=pageCtx(hub);
+      const at=Date.now(),day=k.time(at).slice(0,10),pool=Array.from({length:10},(_,i)=>i+1);
+      const params={title:'值日 🌿',count:3,range:[1,10],excl:[],dup:false},result=[9,10,4],labels=[{n:4,nm:'四号组'}];
+      const canon=['v1',id,at,day,1,'draw-v1',seed,'',...[params,pool,result,labels].map(x=>JSON.stringify(x))].join('\n');
+      const hash=k.sha(canon),record={id,at,day,seq_day:1,algo:'draw-v1',seed,prev_hash:'',params,pool,result,labels,
+        canon,hash,event_count:1,events:[{seq:1,n:9,kind:'remove',added:6,at,prev_hash:hash,
+          hash:k.sha(['e1',id,1,'remove',9,6,'',at,hash].join('\n'))}]};
+      api.schedule=async (method,data)=>{assert.strictEqual(method,'get');assert.strictEqual(data.p_id,id);return {record};};
+      page.onLoad({id,rev:'0'});page.visible=true;page.owner=R('utils/identity.js').revision();
+      await page.load();
+      assert.strictEqual(page.data.status,'存在调整 · 核验通过');
+      assert.deepStrictEqual(page.data.items.map(x=>x.n),result);
+      assert.strictEqual(page.onShareAppMessage().path,'/pages/drawhub/hub?id='+id+'&rev=0');
+      page.query({detail:{value:'四号'}});
+      assert.deepStrictEqual(page.data.items.map(x=>x.n),[4]);
+      await page.preview({currentTarget:{dataset:{}}});
+      assert.strictEqual(page.data.pages,1);
+      await page.save({currentTarget:{dataset:{all:'1'}}});
+      assert.ok(C.toastLog().includes('已保存到相册'));
+      record.events[0].added=7;
+      await page.load();
+      assert.strictEqual(page.data.status,'核验异常');
+      assert.strictEqual(page.data.showQr,false);
+      page.stop();
+    } finally {purge();global.wx=prior;}
+  });
   /* ---------------------------------------------------------------- A. draw-v1 算法（契约 4 组固定向量） */
   await test('DRAW-A1 draw-v1：契约 §2 四组固定向量逐元素一致', function () {
     const dp = R('utils/drawproof.js');
@@ -195,13 +243,13 @@ async function run(test) {
     assert.notStrictEqual(dp.newRecordId(), dp.newRecordId(), '随机后缀应不同');
   });
 
-  await test('DRAW-B2 verifyUrl = webBase + "/#verify=<id>"（cloud-config.webBase）', function () {
+  await test('DRAW-B2 verifyUrl = webBase + "/l/draw/<id>"（cloud-config.webBase）', function () {
     const dp = R('utils/drawproof.js');
     const cfg = R('utils/cloud-config.js');
     assert.strictEqual(cfg.webBase, 'https://tool.furina.fun', 'cloud-config.webBase 必须为 https://tool.furina.fun');
     assert.strictEqual(dp.webBaseOf(), 'https://tool.furina.fun', 'webBaseOf 去尾斜杠');
-    assert.strictEqual(dp.verifyUrl('dabc123456'), 'https://tool.furina.fun/#verify=dabc123456');
-    assert.strictEqual(dp.verifyUrl('dabc123456', 'https://tool.furina.fun/'), 'https://tool.furina.fun/#verify=dabc123456', '显式 base 去尾斜杠');
+    assert.strictEqual(dp.verifyUrl('dabc123456'), 'https://tool.furina.fun/l/draw/dabc123456');
+    assert.strictEqual(dp.verifyUrl('dabc123456', 'https://tool.furina.fun/'), 'https://tool.furina.fun/l/draw/dabc123456', '显式 base 去尾斜杠');
     assert.ok(src('utils/cloud-config.js').indexOf('固定用 `https://tool.furina.fun`') >= 0, 'webBase 注释必须说明固定使用 tool.furina.fun');
   });
 
@@ -401,7 +449,7 @@ async function run(test) {
     assert.strictEqual(row.id, 'dabc12345678');
     assert.strictEqual(row.timeText, '09:30');
     assert.strictEqual(row.seqText, '第 3 次');
-    assert.ok(row.paramText.indexOf('范围 1 – 10 · 抽 3 个 · 不重复') === 0);
+    assert.ok(row.paramText.indexOf('随机抽签 · 范围 1 – 10 · 抽 3 个 · 不重复') === 0);
     assert.strictEqual(row.resultText, '9、10、4');
     assert.strictEqual(row.opText, '测试账号 · 24 号');
     assert.strictEqual(row.mine, true);
@@ -433,7 +481,7 @@ async function run(test) {
     assert.strictEqual(v.hashShort, 'h'.repeat(16));
     assert.strictEqual(v.seed, SEED);
     assert.strictEqual(v.algo, 'draw-v1');
-    assert.strictEqual(v.verifyUrl, 'https://tool.furina.fun/#verify=dabc12345678');
+    assert.strictEqual(v.verifyUrl, 'https://tool.furina.fun/l/draw/dabc12345678');
     assert.strictEqual(v.timeline.length, 2);
     assert.strictEqual(v.timeline[0].text, '补抽 6');
     assert.strictEqual(v.timeline[1].text, '剔除 5 → 补抽 6');
@@ -646,7 +694,7 @@ async function run(test) {
     assert.ok(st && st.rid && st.seed, 'flow 记录 rid/seed（导出可追溯）');
     assert.deepStrictEqual(createBody.p_result, dp.drawV1(seed, createBody.p_pool, 3, false), '结果 = draw-v1(seed,pool,count,dup)');
     assert.deepStrictEqual(createBody.p_pool, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], '池 = 范围 − 排除');
-    assert.deepStrictEqual(createBody.p_params, { range: [1, 10], count: 3, dup: false, excl: [], sort: 'draw', rosterN: 0, namesN: 2 });
+    assert.deepStrictEqual(createBody.p_params, { title:'随机抽签', range: [1, 10], count: 3, dup: false, excl: [], sort: 'draw', rosterN: 0, namesN: 2 });
     assert.deepStrictEqual(createBody.p_labels, [{ n: 2, nm: '二号组' }, { n: 4, nm: '四号组' }].filter(function (x) { return createBody.p_result.indexOf(x.n) >= 0; }).sort(function (a, b) { return a.n - b.n; }), 'labels 只含命中结果');
     assert.strictEqual(ctx.data.proofStatus, 'ok');
     assert.strictEqual(ctx.data.proofText, '已存证 · 今日第 3 次（全班今日共 7 次）');
@@ -722,7 +770,7 @@ async function run(test) {
     assert.ok(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(map['存证时间']));
     assert.strictEqual(map['今日抽签'], '第 3 次（今日共 7 次）');
     assert.strictEqual(map['记录哈希'], 'h'.repeat(16));
-    assert.strictEqual(opt.qr, 'https://tool.furina.fun/#verify=' + rid, 'QR = verifyUrl(记录 id)');
+    assert.strictEqual(opt.qr, 'https://tool.furina.fun/l/draw/' + rid + '?rev=0', 'QR = verifyUrl(记录 id)');
     assert.strictEqual(opt.qrTitle, '抽签存证核验');
     assert.ok(opt.qrCap.indexOf('需登录班级身份') > 0);
     assert.strictEqual(opt.qrNote.length, 3);
@@ -846,7 +894,11 @@ async function run(test) {
   await test('DRAW-H1 drawrec：?id= 深链 → draw_record_get 详情（参数/结果/时间线/哈希/复算/二维码/链接）', async function () {
     const { C, def, dp } = recPageSetup();
     const ctx = pageCtx(def);
-    ctx.onLoad({ id: 'dabc12345678' });
+    let redirect='';
+    wx.redirectTo=opts=>{redirect=opts.url;};
+    ctx.onLoad({ id: 'dabc12345678', rev:'0' });
+    assert.strictEqual(redirect,'/pages/drawhub/hub?id=dabc12345678&rev=0');
+    ctx._id='dabc12345678';
     assert.strictEqual(ctx.data.state, 'loading');
     C.setReq(function (o) {
       if (String(o.url).indexOf('draw_record_get') >= 0) { o.success({ statusCode: 200, data: { ok: true, record: recFixture() } }); return; }
@@ -861,7 +913,7 @@ async function run(test) {
     assert.deepStrictEqual(d.rows.map(function (r) { return [r.n, r.nm]; }), [[9, '张三'], [10, '王五'], [4, '四号组']], '结果名称本地解析（映射 > 名单）');
     assert.strictEqual(d.timeline.length, 2);
     assert.strictEqual(d.hash, 'h'.repeat(64));
-    assert.strictEqual(d.verifyUrl, 'https://tool.furina.fun/#verify=dabc12345678');
+    assert.strictEqual(d.verifyUrl, 'https://tool.furina.fun/l/draw/dabc12345678');
     assert.ok(JSON.stringify(d).indexOf(ID.sid) < 0, '页面数据不含学号');
     // 二维码绘制：paintQr 灌入 fillRect（白底 + 模块）
     await new Promise(function (r) { setTimeout(r, 10); });
@@ -869,7 +921,7 @@ async function run(test) {
     assert.ok(rects.length > 20, 'canvas 应绘制二维码模块（实际 fillRect ' + rects.length + '）');
     assert.strictEqual(ctx.data.qrFail, false);
     ctx.copyVerify();
-    assert.strictEqual(C.clipLog()[0], 'https://tool.furina.fun/#verify=dabc12345678', '复制核验链接');
+    assert.strictEqual(C.clipLog()[0], 'https://tool.furina.fun/l/draw/dabc12345678', '复制核验链接');
     ctx.copyId();
     assert.strictEqual(C.clipLog()[1], 'dabc12345678', '复制存证编号');
     // 分享：详情深链
@@ -908,9 +960,10 @@ async function run(test) {
     await new Promise(function (r) { setTimeout(r, 10); });
     assert.deepStrictEqual(listBodies[1], { p_scope: 'all', p_limit: 30 }, '全部 → p_scope=all');
     // 点行 → 详情（fromList）→ 返回列表
+    let dest='';wx.navigateTo=opts=>{dest=opts.url;};
     ctx.openRecord({ currentTarget: { dataset: { id: 'dabc12345678' } } });
     await new Promise(function (r) { setTimeout(r, 20); });
-    assert.ok(ctx.data.detail && ctx.data.fromList, '列表点行进入详情');
+    assert.strictEqual(dest,'/pages/drawhub/hub?id=dabc12345678','点行打开独立核验页');
     ctx.backToList();
     await new Promise(function (r) { setTimeout(r, 10); });
     assert.strictEqual(ctx.data.detail, null);
@@ -950,7 +1003,7 @@ async function run(test) {
       title: '抽签结果', config: [['抽签 · 范围', '1 – 10']],
       blocks: [{ label: '抽中结果（3）', chips: [{ n: 9, nm: '' }] }],
       foot: 'f', rec: 'dabc12345678',
-      qr: 'https://tool.furina.fun/#verify=dabc12345678',
+      qr: 'https://tool.furina.fun/l/draw/dabc12345678',
       qrTitle: '抽签存证核验',
       qrCap: '扫码核验本次抽签记录（需登录班级身份）',
       qrNote: ['存证编号 dabc', '记录哈希 hhhhhhhhhhhh', '今日第 3 次 · 共 7 次']

@@ -38,3 +38,9 @@
 .nm-count { margin-top: 12rpx; font-size: 24rpx; color: var(--md-on-surface-variant); }
 .nm-ft { display: flex; align-items: center; margin-top: 20rpx; padding-top: 16rpx;
   border-top: 1rpx solid var(--md-outline-variant); }
+
+.draw-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14rpx;margin:24rpx 0}
+.draw-cells.few{grid-template-columns:repeat(2,minmax(0,1fr))}
+.draw-cell{padding:22rpx 8rpx;background:var(--md-sys-color-surface-container,#e3f2ee);border-radius:22rpx;text-align:center;word-break:break-all}
+.draw-n{font-size:42rpx;font-weight:700;color:var(--md-sys-color-primary,#126557)}
+.few .draw-n{font-size:64rpx}

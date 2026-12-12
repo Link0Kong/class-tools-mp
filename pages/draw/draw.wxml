@@ -28,9 +28,23 @@
       <view class="m3-card m3-card--elevated enter enter-1">
         <view class="m3-card__head">
           <view class="t-title-m">抽签参数</view>
-          <view class="pill pill--neutral">本机</view>
+          <view class="pill pill--neutral">{{plan?'全班可见':'本机'}}</view>
         </view>
 
+        <view class="row wrap">
+          <button size="mini" data-mode="now" type="{{plan?'default':'primary'}}" bindtap="setMode">立即抽签</button>
+          <button size="mini" data-mode="plan" type="{{plan?'primary':'default'}}" bindtap="setMode">定时抽签</button>
+          <button size="mini" bindtap="openManager">预约管理</button>
+          <button size="mini" bindtap="scanDraw">扫码核验</button>
+        </view>
+        <view class="field"><view class="field__label">抽签名称 · 最多 40 字</view>
+          <view class="field__ctrl"><input class="field__input" data-k="title" value="{{title}}" placeholder="随机抽签" bindinput="onInput" /></view></view>
+        <view wx:if="{{plan}}" class="field">
+          <view class="field__label">开奖时间（北京）</view>
+          <view class="row"><picker mode="date" value="{{date}}" data-k="date" bindchange="onInput"><view class="m3-chip">{{date}} ▾</view></picker>
+          <picker mode="time" value="{{clock}}" data-k="clock" bindchange="onInput"><view class="m3-chip">{{clock}} ▾</view></picker></view>
+          <view class="field__hint">全班可见，发布后锁定配置。开奖前可取消，关闭小程序后仍自动抽签。</view>
+        </view>
         <view class="field">
           <view class="field__label">范围</view>
           <view class="row">
@@ -106,9 +120,9 @@
       </view>
 
       <!-- —— 结果卡片 —— -->
-      <view class="m3-card m3-card--filled enter enter-2">
+      <view class="m3-card m3-card--filled enter enter-2" wx:if="{{!plan}}">
         <view class="m3-card__head">
-          <view class="t-title-m">抽签结果</view>
+          <view class="t-title-m">{{cfg.title || "抽签结果"}}</view>
           <view class="row">
             <touchable cls="m3-btn m3-btn--text m3-btn--sm" bindtap="openRecords">抽签记录</touchable>
             <view wx:if="{{rows.length}}" class="share-btn" bindtap="openShare" hover-class="share-btn--tap">分享</view>
@@ -125,7 +139,16 @@
             <text class="proof-line__text">{{proofText}}</text>
             <text wx:if="{{proofId}}" class="proof-line__link" bindtap="openRecordDetail">查看存证</text>
           </view>
-          <view class="result-list">
+          <view class="field__hint">{{resultTime}}</view>
+          <view class="row wrap">
+            <button size="mini" bindtap="display">搜索 · 复制 · 全屏</button>
+            <button size="mini" bindtap="exportImg">导出</button>
+            <button size="mini" bindtap="adjust">{{adjusting?'完成':'调整结果'}}</button>
+          </view>
+          <view wx:if="{{!adjusting}}" class="draw-cells {{rows.length<=6?'few':''}}">
+            <view wx:for="{{rows}}" wx:key="key" class="draw-cell"><view class="draw-n">{{item.n}}</view>{{item.nm}}</view>
+          </view>
+          <view wx:else class="result-list">
             <swipe-item wx:for="{{rows}}" wx:key="key" index="{{index}}"
                         actions="{{[{id:'del',label:'删除',type:'error'}]}}"
                         bind:action="remove" bind:longpress="onLongPress">
@@ -158,13 +181,13 @@
 
   <!-- —— 底部固定操作条 —— -->
   <view class="actionbar">
-    <view class="actionbar__inner" style="margin-bottom:16rpx">
+    <view wx:if="{{!plan}}" class="actionbar__inner" style="margin-bottom:16rpx">
       <touchable cls="m3-btn m3-btn--text m3-btn--sm" bindtap="reset">重置</touchable>
       <view class="grow"></view>
       <touchable cls="m3-btn m3-btn--tonal m3-btn--sm m3-btn--gap" bindtap="refill">补抽</touchable>
       <touchable cls="m3-btn m3-btn--outlined m3-btn--sm" bindtap="openShare">分享</touchable>
     </view>
-    <touchable id="drawRun" cls="m3-btn m3-btn--filled m3-btn--block" bindtap="doDraw">{{rows.length ? '重新抽签' : '开始抽签'}}</touchable>
+    <touchable id="drawRun" cls="m3-btn m3-btn--filled m3-btn--block" bindtap="doDraw">{{plan ? (creating?'正在发布…':'发布预约') : (rows.length ? '重新抽签' : '开始抽签')}}</touchable>
   </view>
 
   <!-- —— 名称映射弹层（契约 §3.1：textarea + 已映射计数 + 清空/取消/保存） —— -->

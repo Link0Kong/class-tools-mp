@@ -23,6 +23,7 @@
     "pages/drawrec/drawrec"
   ],
   "subPackages": [
+    { "root": "pages/drawhub", "name": "drawhub", "pages": ["hub"] },
     {
       "root": "pages/knowledge",
       "name": "knowledge",

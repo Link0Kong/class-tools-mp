@@ -190,7 +190,7 @@ function buildDrawView(opt) {
   const proof = o.proofReady && o.proofId ? txt(o.proofId) : '';
   return {
     kind: 'draw',
-    title: '抽签结果',
+    title: cfg.title || '抽签结果',
     count: rows.length,
     subtitle: parts.join(' · '),
     rows: rows,
@@ -475,7 +475,7 @@ function drawDraw(g, v) {
   const count = Math.max(0, num(v.count));
   g.font = '700 36px ' + FONT;
   g.fillStyle = COLOR.ink;
-  g.fillText('抽签结果', 28, 92);
+  g.fillText(v.title || '抽签结果', 28, 92, W - 150);
   g.font = '700 15px ' + FONT;
   g.fillStyle = COLOR.teal;
   const badge = count ? (count + ' 个') : '—';

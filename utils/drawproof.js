@@ -91,10 +91,10 @@ function webBaseOf() {
     return String((c && c.webBase) || '').replace(/\/+$/, '');
   } catch (e) { return ''; }
 }
-// verifyUrl(id) = webBase + '/#verify=' + id（与网页 #verify= 深链同一规则）
+// verifyUrl(id) = webBase + '/l/draw/' + id（与网页 #verify= 深链同一规则）
 function verifyUrl(id, base) {
   const b = String(base || webBaseOf() || 'https://tool.furina.fun').replace(/\/+$/, '');
-  return b + '/#verify=' + String(id == null ? '' : id);
+  return b + '/l/draw/' + String(id == null ? '' : id);
 }
 
 /* ================================================================
@@ -360,7 +360,7 @@ function recordRow(r, opts) {
     dateText: fmtAt(at),
     dayText: String(r.day || ''),
     seqText: '第 ' + (Number(r.seq_day) || 0) + ' 次',
-    paramText: paramSummary(r.params),
+    paramText: ((r.params||{}).title||'随机抽签')+' · '+paramSummary(r.params),
     resultText: resultSummary(result, 8),
     opText: who,
     mine: !!r.is_mine,
@@ -599,7 +599,14 @@ function recordList(scope, limit) {
   });
 }
 
+async function schedule(method,body){
+  if(!['create','list','get','cancel'].includes(method))throw Error('操作不支持');
+  const result=reply(await call('rpc/draw_schedule_'+method,body));
+  if(!result.ok)throw Error(result.reason);
+  return result.data;
+}
 module.exports = {
+  schedule,
   NAME_MAX, NAME_LEN, ALGO, SORT_LABEL,
   // §2 算法
   seededInts: seededInts, drawV1: drawV1,

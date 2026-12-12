@@ -1,0 +1,70 @@
+<page-meta page-style="{{themeStyle}}"></page-meta>
+<view class="hub {{themeClass}}">
+  <view wx:if="{{err}}" class="warning">{{err}}<button wx:if="{{mode!=='local'}}" size="mini" bindtap="load">刷新</button></view>
+  <view wx:if="{{loading}}">正在读取…</view>
+  <block wx:elif="{{mode==='list'}}">
+    <view class="actions"><picker range="{{states}}" value="{{filter}}" bindchange="filter"><view class="pill">{{states[filter]}} ▾</view></picker>
+      <button bindtap="clone" size="mini">新建预约</button><button size="mini" bindtap="load">刷新</button></view>
+    <view class="box" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="detail">
+      <view class="headline">{{item.title}}</view><view>{{item.state}} · {{item.who}}</view><view>{{item.when}} 北京时间</view>
+    </view>
+    <view wx:if="{{!list.length}}" class="box">暂无预约</view>
+    <view class="actions"><button wx:if="{{offset}}" size="mini" data-step="-50" bindtap="more">上一页</button><button wx:if="{{list.length===50}}" size="mini" data-step="50" bindtap="more">下一页</button></view>
+  </block>
+  <block wx:elif="{{title}}">
+    <view class="hero" hidden="{{focus}}">
+      <view>{{status}} · {{scheduled?'定时抽签':'即时抽签'}}</view>
+      <view class="title">{{title}}</view>
+      <view>{{who}}　参与 {{total}} · 抽取 {{count}}</view>
+      <view wx:if="{{due}}">预约 {{due}} 北京时间</view><view wx:if="{{at}}">开奖 {{at}}</view>
+      <view class="title" wx:if="{{timer}}">{{timer}}</view>
+    </view>
+    <view wx:if="{{hasData}}" class="box">
+      <view wx:if="{{later}}" class="warning" bindtap="latest">导出后另有 {{later}} 条调整 · 查看最新 ›</view>
+      <input placeholder="搜索号码或名称" value="{{query}}" bindinput="query"/>
+      <view class="actions">
+        <button size="mini" bindtap="sort">{{sort===0?'原始排列':sort===1?'号码升序':'号码降序'}} ⇅</button>
+        <button size="mini" bindtap="copy">复制</button>
+        <button size="mini" data-key="focus" bindtap="toggle">{{focus?'退出全屏':'全屏'}}</button>
+      </view>
+      <view class="cells {{items.length<=6 || focus?'big':''}}">
+        <view class="cell" wx:for="{{items}}" wx:key="index"><view class="num">{{item.n}}</view>{{item.nm}}</view>
+      </view>
+      <button wx:if="{{count && !focus}}" loading="{{busy}}" bindtap="preview">导出图片</button>
+    </view>
+    <block wx:if="{{!focus}}">
+      <view class="box" wx:if="{{scheduled}}">
+        <view>发布于 {{created}}</view><view wx:if="{{cancelled}}">取消于 {{cancelled}}</view>
+        <view class="actions">
+          <button wx:if="{{canCancel}}" size="mini" bindtap="cancel">取消预约</button>
+          <button size="mini" bindtap="clone">复制配置重新预约</button>
+          <button wx:if="{{source}}" size="mini" data-id="{{source}}" bindtap="detail">查看原预约</button>
+          <button wx:for="{{copies}}" wx:key="*this" size="mini" data-id="{{item}}" bindtap="detail">后续预约 {{index+1}}</button>
+        </view>
+      </view>
+      <view class="box" wx:if="{{range}}" bindtap="toggle" data-key="showRules">抽签规则 · {{dup?'允许重复':'不重复'}} ▾
+        <view wx:if="{{showRules}}">范围 {{range}}　排除 {{excl}}<view>候选号码 {{pool}}</view></view>
+      </view>
+      <view class="box" wx:if="{{history.length}}">原始结果 {{original}}<view wx:for="{{history}}" wx:key="index">{{item}}</view></view>
+      <view class="box" wx:if="{{tech}}" bindtap="toggle" data-key="showHash">技术核验 ▾<view wx:if="{{showHash}}" class="code">{{recordId}}<view>{{tech}}</view></view></view>
+      <view class="box" wx:if="{{showQr}}">
+        <canvas type="2d" id="qr"></canvas>
+        <view class="hint">班级成员登录后扫码查看</view>
+        <view class="actions"><button size="mini" bindtap="copyLink">复制链接</button><button size="mini" open-type="share">分享给同学</button></view>
+      </view>
+    </block>
+  </block>
+  <canvas type="2d" id="poster" class="exp-canvas"></canvas>
+  <view wx:if="{{poster}}" class="overlay">
+    <image src="{{poster}}" mode="aspectFit" show-menu-by-longpress />
+    <view class="actions">
+      <button size="mini" disabled="{{page<=1}}" data-step="-1" bindtap="preview">上页</button>{{page}} / {{pages}}
+      <button size="mini" disabled="{{page>=pages}}" data-step="1" bindtap="preview">下页</button>
+    </view>
+    <view class="actions">
+      <button size="mini" bindtap="closePreview">关闭</button>
+      <button size="mini" bindtap="save" loading="{{busy}}">保存</button>
+      <button size="mini" data-all="1" bindtap="save" loading="{{busy}}">保存全部</button>
+    </view>
+  </view>
+</view>

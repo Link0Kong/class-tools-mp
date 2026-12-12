@@ -319,7 +319,7 @@ async function run(outerTest) {
     assert.ok(/\/pages\/drawrec\/drawrec/.test(js) && /proofReady/.test(js), '应优先分享存证详情');
     assert.ok(/sharecard\.buildDrawView/.test(js) && /sharecard\.FALLBACK\.draw/.test(js), '分享卡应走 buildDrawView');
     assert.ok(/shareflow\.open/.test(js), '分享入口应走统一 shareflow');
-    assert.ok(js.indexOf('抽签结果 · ') >= 0, '标题应包含抽签结果 N 个');
+    assert.ok(js.includes("cfg.title||'随机抽签'") && js.includes("+' · ' + n"), '标题含抽签名称和数量');
   });
 
   await T('分享 D6：通知卡片有分享入口；弹层含 5:4 卡片封面 + 长图 + 图片/微信卡片两个选项', async function () {
@@ -348,7 +348,7 @@ async function run(outerTest) {
       const wxml = src('pages/' + p + '/' + p + '.wxml');
       const js = src('pages/' + p + '/' + p + '.js');
       const json = JSON.parse(src('pages/' + p + '/' + p + '.json'));
-      assert.strictEqual(/bindtap="exportImg"/.test(wxml), false, p + ' 仍保留导出图片按钮');
+      assert.strictEqual(/bindtap="exportImg"/.test(wxml), p === 'draw', '只有抽签额外提供分页导出入口');
       assert.ok(/<share-sheet/.test(wxml), p + ' 缺少分享弹层');
       assert.ok(/id="shareCanvas"/.test(wxml), p + ' 缺少 5:4 分享卡画布');
       assert.ok(/bindtap="openShare"/.test(wxml), p + ' 缺少分享入口');

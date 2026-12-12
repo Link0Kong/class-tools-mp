@@ -6,9 +6,10 @@
 //   * 名称映射：store.draw.names（每行「序号 名称」），结果名称优先级 = 映射 > 班级名单派生名 > ''；
 //   * 每次「开始抽签」= 1 条云端存证（draw_record_create，异步不阻塞页面），结果区显示「今日第 N 次」；
 //   * 剔除 / 补抽 / 重置 → draw_event_append 串行确认时间线，未知回执通过详情核对；
-//   * 导出图：编号 = 存证 id、参数区含存证信息、二维码 = webBase + '/#verify=<id>'；未存证不加二维码。
+//   * 导出图：编号 = 存证 id、参数区含存证信息、二维码 = /l/draw/<id>?rev=<版本>；未存证不加二维码。
 // 2026-11-22 分组拆分（契约 web/group/CONTRACT.md §1.1/§3）：重置只清抽签结果；每次成功抽签
 //   额外写 flow.drawLast，分组页「最近抽签」跨重启可读，重置也不清空它。
+const kit = require('../../utils/draw-kit');
 const store = require('../../utils/store.js');
 const util = require('../../utils/util.js');
 const flow = require('../../utils/flow.js');
@@ -38,6 +39,7 @@ const PROOF_SLOW_MS = 6000;   // 存证超过约 6s 未回包 → 按「未存�
 Page(shareflow.install({
   shareResult: true,
   data: {
+    title:'', plan:false, date:'', clock:'', adjusting:false,creating:false,
     state: 'loading',            // 结果区：loading | empty | error | data
     errorText: '',
     start: 1, end: 70, count: 10, dup: false, excl: '', sort: 'draw', autoRe: true,
@@ -54,6 +56,9 @@ Page(shareflow.install({
   onLoad(options) {
     scrollmem.attach(this);
     options = options || {};
+    const future=kit.time(Date.now()+3600000);
+    this._source=/^d[a-z0-9]{8,31}$/.test(options.source||'')?options.source:null;
+    this.setData({plan:!!options.plan,date:future.slice(0,10),clock:future.slice(11,16)});
     this._dead = false;
     this._proofSeq = 0;          // 存证序号：新抽签会作废旧请求的回调
     this._proofRid = '';         // 在途存证记录 id（load 恢复时区分「本页在途」与「上次遗留」）
@@ -64,6 +69,7 @@ Page(shareflow.install({
     let sharedId = String(options.id || '');
     try { sharedId = decodeURIComponent(sharedId); } catch (e) { /* 保持原串 */ }
     this._sharedId = sharedId;
+    this._sharedRev = options.rev;
     this._first = true;
     this.setData({ th: util.nativeTheme() });
     if (wx.onThemeChange) {
@@ -74,13 +80,14 @@ Page(shareflow.install({
   onShow() {
     share.enable();
     scrollmem.restore(this);
-    if (!identity.ensure()) return;
     // 分享到朋友圈的存证链接（当前页固定是 draw）：转到只读存证详情；只跳一次，返回后仍停留在抽签页
     if (this._sharedId && !this._sharedNav) {
       this._sharedNav = true;
-      wx.navigateTo({ url: '/pages/drawrec/drawrec?id=' + encodeURIComponent(this._sharedId) });
+      wx.navigateTo({ url: '/pages/drawhub/hub?id=' + encodeURIComponent(this._sharedId) +
+        (this._sharedRev==null?'':'&rev='+encodeURIComponent(this._sharedRev)) });
       return;
     }
+    if (!identity.ensure()) return;
     this.setData({ th: util.nativeTheme() });
     try { store.reloadSoft(); } catch (e) { /* ignore */ }
     try { roster.migrate(); } catch (e) { /* 旧自定义名单迁移失败不阻塞页面 */ }
@@ -88,7 +95,7 @@ Page(shareflow.install({
     if (this._first) {
       this._first = false;
       this.setData({ state: 'loading' });
-      this._t = setTimeout(() => { this._t = null; this.load(); }, 140);
+      this._t = setTimeout(() => { this._t = null; this.load(); if(this._source)this.clonePlan(); }, 140);
     } else {
       this.load();
     }
@@ -243,6 +250,7 @@ Page(shareflow.install({
   },
   onRosterConfirm(e) {
     const seats = (e.detail && e.detail.seats) || [];
+    this._copiedSeats=null;
     roster.setSel('draw', seats);
     this.syncSel();
     this.setData({ picker: false });
@@ -257,7 +265,7 @@ Page(shareflow.install({
     const range = [];
     for (let i = lo; i <= hi; i++) { if (excl.indexOf(i) < 0) range.push(i); }
     // 1.3.4：选了参与名单 → 抽签池 = 名单 ∩ 范围 − 排除；未选 → 只抽序号（不限名单）
-    const sel = roster.selOf('draw');
+    const sel = (this.data.plan&&this._copiedSeats)||roster.selOf('draw');
     return { lo: lo, hi: hi, excl: excl, pool: roster.poolFilter(range, sel), sel: sel };
   },
 
@@ -274,7 +282,7 @@ Page(shareflow.install({
 
   /* ---------------- 名称映射（契约 §3.1：每行「序号 名称」；映射 > 班级名单派生名 > ''） ---------------- */
   openNames() {
-    const names = String((store.get().draw || {}).names || '');
+    const names = this.data.names||'';
     this.setData({
       namesOpen: true,
       namesDraft: names,
@@ -305,8 +313,44 @@ Page(shareflow.install({
   },
 
   /* ---------------- 抽签（每次点击 = 1 条云端存证，契约 §2/§3.2） ---------------- */
+  async clonePlan(){
+    const owner=identity.revision();
+    try{
+      const d=(await drawproof.schedule('get',{p_id:this._source})).schedule;
+      if(this._dead||owner!==identity.revision())return;
+      const p=d.params;
+      this._copiedSeats=p.rosterN?d.pool:[];
+      this.setData({title:p.title,start:p.range[0],end:p.range[1],count:p.count,excl:p.excl.join(','),
+        dup:p.dup,names:drawproof.namesText(d.labels),namesSum:d.labels.length+' 项',selCount:this._copiedSeats.length,
+        rosterSel:this._copiedSeats,selChips:this._copiedSeats.map(n=>({seat:n,name:''})),selMore:0});
+    }catch(e){this._source=null;util.toast('复制失败，请重新选择预约');}
+  },
+  setMode(e){ this.setData({plan:e.currentTarget.dataset.mode==='plan'}); },
+  openManager(){wx.navigateTo({url:'/pages/drawhub/hub'});},
+  display(){wx.navigateTo({url:'/pages/drawhub/hub?local=1'});},
+  adjust(){this.setData({adjusting:!this.data.adjusting});},
+  async book(title,b,n){
+    if(this.data.creating)return;
+    this.setData({creating:true});
+    const revision=identity.revision();
+    try{
+      const labels=drawproof.labelsOf(this.data.names,b.pool);
+      const params={title,range:[b.lo,b.hi],count:n,dup:this.data.dup,excl:b.excl,sort:'draw',rosterN:b.sel.length,namesN:labels.length};
+      const body={p_due:kit.due(this.data.date,this.data.clock),p_params:params,p_pool:b.pool,p_labels:labels,p_source:this._source||null};
+      const key=JSON.stringify(body);
+      if(key!==this._bookKey){this._bookKey=key;this._bookId=drawproof.newRecordId();}
+      body.p_id=this._bookId;
+      const reply=await drawproof.schedule('create',body);
+      if(revision!==identity.revision()||this._dead)return;
+      this._bookKey='';this._source=null;this._copiedSeats=null;
+      wx.navigateTo({url:'/pages/drawhub/hub?id='+reply.schedule.id});
+    }catch(e){util.toast(e.message||'预约失败');}
+    finally{if(!this._dead)this.setData({creating:false});}
+  },
   doDraw() {
-    this.saveCfg();
+    let title;
+    try{title=kit.title(this.data.title);}catch(e){util.toast(e.message);return;}
+    if(!this.data.plan)this.saveCfg();
     const b = this.buildPool();
     if (!isFinite(b.lo) || !isFinite(b.hi) || (b.hi - b.lo + 1) <= 0) { util.toast('范围无效'); return; }
     if (!b.pool.length) {
@@ -320,11 +364,13 @@ Page(shareflow.install({
       return;
     }
     // draw-v1：seed + 记录编号先生成，算法输出可被核验页原样复算（契约 §2）
+    if(this.data.plan)return this.book(title,b,n);
     const seed = drawproof.newSeed();
     const rid = drawproof.newRecordId();
     const res = drawproof.drawV1(seed, b.pool, n, this.data.dup);
     const names = String((store.get().draw || {}).names || '');
     const cfg = {
+      title,at:Date.now(),
       range: b.lo + ' – ' + b.hi, rangeF: b.lo + '-' + b.hi, count: String(n),
       dup: this.data.dup ? '是' : '否',
       excl: b.excl.length ? b.excl.join(',') : '无',
@@ -334,7 +380,7 @@ Page(shareflow.install({
     };
     const st = {
       result: res, pool: b.pool.slice(), removed: [], log: [], cfg: cfg,
-      seed: seed, rid: rid,
+      seed: seed, rid: rid, aliases:names,
       proof: { status: 'pending', slow: false }      // 契约 §3.2 状态：pending | ok | failed
     };
 
@@ -355,7 +401,8 @@ Page(shareflow.install({
       lo: b.lo, hi: b.hi, count: n, dup: this.data.dup, excl: b.excl,
       sort: this.data.sort, rosterN: b.sel.length, namesN: drawproof.parseNames(names).length
     });
-    const labels = drawproof.labelsOf(names, st.result);
+    params.title=st.cfg.title;
+    const labels = drawproof.labelsOf(names, Array.from(new Set(st.result)));
     if (this._proofSlowT) { clearTimeout(this._proofSlowT); this._proofSlowT = null; }
     this._proofSlowT = setTimeout(function () {
       self._proofSlowT = null;
@@ -424,9 +471,10 @@ Page(shareflow.install({
     // 名称优先级（契约 §3.1）：映射 > 班级名单派生名（store.roster，选了参与名单才有）> ''；
     // 显示排序只改顺序，st.result 仍是 draw-v1 抽取顺序（核验复算依赖它）。
     const names = String((store.get().draw || {}).names || '');
-    const rows = drawproof.rowsOf(st.result || [], names, store.get().roster || '', this.data.sort);
+    const rows = drawproof.rowsOf(st.result || [], st.aliases==null?names:st.aliases, store.get().roster || '', this.data.sort);
     this.setData({
       rows: rows,
+      resultTime: st.cfg&&st.cfg.at?kit.time(st.cfg.at):'',
       removed: st.removed || [],
       poolLen: st.pool ? st.pool.length : 0,
       cfg: st.cfg || null,
@@ -535,6 +583,16 @@ Page(shareflow.install({
   },
 
   /* ---------------- 记录入口（契约 §3.2：「抽签记录」→ pages/drawrec） ---------------- */
+  scanDraw(){
+    wx.scanCode({scanType:['qrCode'],success:r=>{
+      const text=String(r.result||'').trim();
+      const m=/^https:\/\/tool\.furina\.fun\/l\/draw\/(d[0-9a-z]{8,31})(?:\?([^#]*))?$/i.exec(text)
+        || /^(?:https:\/\/tool\.furina\.fun\/)?#verify=(d[0-9a-z]{8,31})$/i.exec(text);
+      if(!m){util.toast('请扫描班级抽签核验码');return;}
+      const rev=/(?:^|&)rev=([^&]*)/.exec(m[2]||'');
+      wx.navigateTo({url:'/pages/drawhub/hub?id='+m[1].toLowerCase()+(rev?'&rev='+encodeURIComponent(rev[1]):'')});
+    }});
+  },
   openRecords() { wx.navigateTo({ url: '/pages/drawrec/drawrec' }); },
   openRecordDetail() {
     if (!this.data.proofId) return;
@@ -549,9 +607,10 @@ Page(shareflow.install({
     const proof = proofFor(st) || null;
     const ready = drawproof.proofReady(proof);
     const lines = drawproof.removeLogLines(st.log || [], 8);
+    const map=drawproof.nameMap(st.aliases||'');
     const blocks = [{
       label: '抽中结果（' + this.data.rows.length + '）',
-      chips: this.data.rows.map(function (r) { return { n: r.n, nm: r.nm || '' }; })
+      chips: this.data.rows.map(function (r) { return { n: r.n, nm: map[r.n] || '' }; })
     }];
     // 契约 §3.3：剔除重抽明细改放纯文本块（qrNote 已被存证信息占用）；最多 8 行，超出省略
     if (lines.length) blocks.push({ label: '剔除重抽', lines: lines });
@@ -570,7 +629,7 @@ Page(shareflow.install({
     if (namesN > 0) config.push(['名称映射', namesN + ' 项']);
     drawproof.proofConfigLines(proof).forEach(function (kv) { config.push(kv); });
     const opt = {
-      title: '抽签结果',
+      title:cfg.title||'随机抽签',
       sub: cfg.range ? ('范围 ' + cfg.range) : '',
       config: config,
       blocks: blocks,
@@ -578,7 +637,7 @@ Page(shareflow.install({
       rec: ready ? String(proof.id) : util.recId('DRAW')     // 已存证 = 存证编号；未存证回退本机编号
     };
     if (ready) {
-      opt.qr = drawproof.verifyUrl(proof.id);
+      opt.qr = kit.link(proof.id,proof.event_count||0);
       opt.qrTitle = '抽签存证核验';
       opt.qrCap = '扫码核验本次抽签记录（需登录班级身份）';
       opt.qrNote = drawproof.proofQrNote(proof);
@@ -589,7 +648,7 @@ Page(shareflow.install({
     if (!this.data.rows.length) { util.toast('先抽签再分享'); return; }
     const st = flow.getFlow().draw || {};
     if (!drawproof.proofReady(proofFor(st))) util.toast('本次未存证，图片无法核验');
-    canvas.exportAndSave(this, '#card', this.buildExportOpt());
+    this.display();
   },
   onPageScroll(e) { scrollmem.onScroll(this, e); },
 
@@ -599,10 +658,10 @@ Page(shareflow.install({
     const ready = drawproof.proofReady(proofFor(st));
     const n = (this.data.rows || []).length;
     const cfg = this.data.cfg || {};
-    let title = n ? ('抽签结果 · ' + n + ' 个') : '抽签｜抽号 · 存证 · 分享';
+    let title = n ? ((cfg.title||'随机抽签')+' · ' + n + ' 个') : '抽签｜抽号 · 存证 · 分享';
     if (n && cfg.range) title += '（' + cfg.range + (cfg.dup === '是' ? ' · 可重复' : '') + '）';
     if (ready && st.proof && st.proof.id) {
-      return { title: title, path: '/pages/drawrec/drawrec', query: 'id=' + encodeURIComponent(String(st.proof.id)) };
+      return { title: title, path: '/pages/drawrec/drawrec', query: 'id=' + encodeURIComponent(String(st.proof.id))+'&rev='+(st.proof.event_count||0) };
     }
     return { title: title, path: '/pages/draw/draw', query: '' };
   },
@@ -615,7 +674,7 @@ Page(shareflow.install({
       fallback: sharecard.FALLBACK.draw,
       proofId: this._shareInfo().path === '/pages/drawrec/drawrec' ? st.proof.id : '',
       view: sharecard.buildDrawView({
-        rows: this.data.rows,
+        rows: kit.rows(this.data.rows.map(x=>x.n),drawproof.parseNames(st.aliases||"")),
         cfg: this.data.cfg,
         proofReady: drawproof.proofReady(proofFor(st)),
         proofId: st.proof && st.proof.id,
@@ -624,7 +683,10 @@ Page(shareflow.install({
       posterOpt: this.buildExportOpt()
     };
   },
-  openShare() { shareflow.open(this, this._shareOpenOpts()); },
+  openShare() {
+    if(this.data.proofId){this.display();return;}
+    shareflow.open(this, this._shareOpenOpts());
+  },
   closeShare() { shareflow.close(this); },
   shareImage() { shareflow.shareImage(this); }
 }));
