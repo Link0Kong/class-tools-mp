@@ -219,7 +219,7 @@ Page({
   retry() { this.load(false); },
   open(e) {
     const id = e.currentTarget.dataset.id;
-    if (api.ID.test(id)) openArticle('/pages/knowledge/read?id=' + encodeURIComponent(id)+(api.ID.test(e.currentTarget.dataset.block||'')?'&block='+encodeURIComponent(e.currentTarget.dataset.block):''));
+    if (api.ID.test(id)) openArticle('/pages/knowledge/read?id=' + encodeURIComponent(id)+'&origin=card'+(api.ID.test(e.currentTarget.dataset.block||'')?'&block='+encodeURIComponent(e.currentTarget.dataset.block):''));
   },
   onAddToFavorites() {return {title:'班级工具 · 知识广场'};},
   onShareAppMessage() { return share.message({title:'班级工具 · 知识广场',path:'/pages/knowledge/plaza'}); }

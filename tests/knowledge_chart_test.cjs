@@ -115,10 +115,14 @@ test('directed edges preserve endpoints, isolated nodes and absent versus zero w
 function pageFor(block) {
   let definition;
   global.Page = value => { definition=value; };
+  delete require.cache[require.resolve('../pages/knowledge/read')];
   require('../pages/knowledge/read');
   delete global.Page;
   const page = Object.create(definition);
   page.pages=[block];
+  page.timers=new Map();
+  page.playObservers=new Map();
+  page.visible=true;
   page.data={blocks:[reader.model(block)]};
   page.setData = function(patch) {
     for (const [path,value] of Object.entries(patch)) {
@@ -176,4 +180,32 @@ test('ordinary rendering leaves the entire source document untouched', () => {
   const m=reader.model(block);
   m.chart.series[0].open=false;
   assert.deepEqual(block,original);
+});
+
+test('leaving a playing experiment pauses it and resets distinguish time from defaults',t=>{
+  const doc=require('../../web/docs/knowledge-studio/lessons/electric-work.json');
+  const page=pageFor(doc.blocks.find(b=>b.type==='interactive'));
+  const view=()=>page.data.blocks[0];
+  let observe,detached=false;
+  const before=global.wx;
+  t.after(()=>{global.wx=before;page.stop(0);});
+  global.wx={createIntersectionObserver:()=>({
+    relativeToViewport(){return this;},observe(_,callback){observe=callback;},disconnect(){detached=true;},
+  })};
+  const event=action=>({currentTarget:{dataset:{i:0,c:1,action}},detail:{value:-1}});
+  page.change(event());
+  page.clockAction(event('play'));
+  assert.equal(view().playing,true);
+  assert.equal(view().percent,0);
+  observe({intersectionRatio:0});
+  assert.ok(detached);
+  assert.equal(view().playing,false);
+  page.clockAction(event('1'));
+  assert.equal(view().percent,2);
+  page.clockAction(event('start'));
+  assert.equal(view().percent,0);
+  assert.equal(view().values.q,-1);
+  page.reset(event());
+  assert.equal(view().percent,100);
+  assert.equal(view().values.q,1);
 });

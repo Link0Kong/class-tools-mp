@@ -65,3 +65,19 @@ test('download binds session, length and share link before handoff',async t=>{
   assert.equal(share,null);
   files.stop(page);
 });
+
+test('shared lab readings, time steps and course reset use the same model',()=>{
+  const lesson=require('../../web/docs/knowledge-studio/lessons/electric-work.json');
+  const b=lesson.blocks.find(b=>b.type==='interactive');
+  const token=runtime.encodeLab('sample',1,b,{q:-1,d:4,t:.5});
+  const restored=runtime.restoreLab(token,'sample',[b]);
+  const lab=reader.model(b,false,null,{},restored.values);
+  assert.equal(lab.percent,50);
+  assert.match(lab.outputs.join(' '),/-4/);
+  assert.equal(runtime.tick(lab.clock,lab.values.t),.52);
+  assert.equal(runtime.tick(lab.clock,0,-1),0);
+  assert.equal(runtime.tick(lab.clock,.99),1);
+  assert.match(reader.model(b,true,null,{},{...restored.values,t:1}).outputs.join(' '),/-8/);
+  assert.match(reader.model(b).outputs.join(' '),/6/);
+  assert.ok(runtime.restoreLab(token,'sample',[{...b,props:{...b.props,clock:null}}]).error);
+});

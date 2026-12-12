@@ -63,7 +63,8 @@ async function start(page,format,block='') {
     }catch(e){fail(e);}
   }
   try{
-    const result=await api.request(base,'POST',{format,block,version:page.version});
+    const lab=!block && ['html','png','pages','pdf','qr','card'].includes(format) && page.labCode?.();
+    const result=await api.request(base,'POST',{format,block,version:page.version,...(lab?{lab}:{})});
     if(!api.ID.test(result.id))throw Error('无效的任务编号');
     const suffix='/exports/'+result.id;
     const path=base.replace('/exports',suffix);
@@ -72,6 +73,7 @@ async function start(page,format,block='') {
       return;
     }
     job.path=path;job.file=page.articlePath(suffix+'/file');
+    if(lab && result.labAccepted!==true)throw Error('当前服务暂不支持带参数导出，请选择课程原例');
     await poll();
   }catch(e){fail(e);}
 }

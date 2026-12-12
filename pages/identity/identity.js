@@ -31,6 +31,7 @@ Page({
     this._resultShare = /^[0-9a-f]{32}$/.test(String(options.resultShare || '')) ? options.resultShare : '';
     this._ttShare = /^[0-9a-f]{32}$/.test(String(options.ttShare || '')) ? options.ttShare : '';
     this._drawTarget=/^d[a-z0-9]{8,31}$/.test(options.drawId||'')?options.drawId+(/^(0|[1-9][0-9]{0,8})$/.test(options.drawRev||'')?'&rev='+options.drawRev:''):'';
+    this._knowledgeLab = /^[\w-]{1,1160}$/.test(options.lab || '') ? options.lab : '';
     this._knowledgeArticle = /^[A-Za-z0-9_-]{1,100}$/.test(String(options.knowledgeArticle || '')) ? options.knowledgeArticle : '';
     // AI 接力到身份页（未认证 / 身份失效）：消费掉 handoff 即可，页面守卫与自动进入工作台逻辑不变
     this._agent = agent.pick(this);
@@ -76,7 +77,7 @@ Page({
         return;
       }
       if (this._knowledgeArticle) {
-        wx.reLaunch({ url: '/pages/knowledge/read?id=' + encodeURIComponent(this._knowledgeArticle),
+        wx.reLaunch({ url: '/pages/knowledge/read?id=' + encodeURIComponent(this._knowledgeArticle)+(this._knowledgeLab?'&lab='+this._knowledgeLab:''),
           fail: () => { this._entering = false; this._auto = false; } });
         return;
       }

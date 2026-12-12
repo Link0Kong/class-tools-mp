@@ -144,7 +144,7 @@ function flatten(blocks, depth = 0) {
   }
   return out;
 }
-function model(block,dark=false,previous=null,view={}) {
+function model(block,dark=false,previous=null,view={},preset=null) {
   const props=block.props || {};
   const base={id:block.id,kind:block.type,caption:block.alt||'',fallback:block.fallback||block.alt||'此组件可在完整阅读器中查看'};
   if(block.version!==1) return {...base,kind:'fallback'};
@@ -173,8 +173,13 @@ function model(block,dark=false,previous=null,view={}) {
       case 'interactive': case 'controls': case 'geometry': case 'function': {
         const values=Object.create(null);
         (props.controls||[]).forEach(c=>{values[c.key]=c.value;});
-        const controls=(props.controls||[]).map(c=>({...c,selected:c.value,checks:c.kind==='multi'?c.options.map(x=>(c.value||[]).includes(x)):[]}));
-        return {...base,kind:'lab',controls,values,...lab(props,values,!dark,base.fallback,previous)};
+        const clock=core.timeline(props);
+        if(clock && values[clock.key]==null)values[clock.key]=clock.min;
+        if(preset)Object.assign(values,preset);
+        const controls=(props.controls||[]).map(c=>({...c,selected:values[c.key],checks:c.kind==='multi'?c.options.map(x=>(values[c.key]||[]).includes(x)):[]}));
+        return {...base,kind:'lab',controls,values,clock,playing:false,ticks:clock?Math.ceil((clock.max-clock.min)/clock.step):0,
+          percent:clock?Math.round((values[clock.key]-clock.min)*100/(clock.max-clock.min)):0,
+          ...lab(props,values,!dark,base.fallback,previous)};
       }
       default: return {...base,kind:'fallback'};
     }

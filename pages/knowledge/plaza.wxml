@@ -24,8 +24,8 @@
       <button data-i="{{index}}" bindtap="editNote">编辑</button><button data-i="{{index}}" bindtap="deleteNote">删除记录</button></view>
   </block>
   <view wx:if="{{view!=='notes'}}" wx:for="{{items}}" wx:key="id" id="knowledge-story-{{index}}" class="story story-card" role="button" data-id="{{item.id}}" bindtap="open">
-    <view class="story-copy"><text class="title">{{item.title}}</text><text wx:if="{{item.summary}}" class="summary">{{item.summary}}</text>
-      <text class="meta">{{item.author}} {{item.category}} <text wx:if="{{item.progress>0}}">已读 {{item.percent}}%</text></text><view wx:if="{{item.reason}}" class="reason"><text>{{item.reason}}</text><button catchtap="dismiss" data-id="{{item.id}}">减少推荐</button></view></view>
+    <view class="story-copy"><text class="subject">{{item.category||'知识工坊'}}</text><text class="title">{{item.title}}</text><text wx:if="{{item.summary}}" class="summary">{{item.summary}}</text>
+      <text class="meta">{{item.author}} <text wx:if="{{item.progress>0}}">已读 {{item.percent}}%</text></text><progress wx:if="{{item.progress>0}}" percent="{{item.percent}}" stroke-width="3" activeColor="#239b99" /><view wx:if="{{item.reason}}" class="reason"><text>{{item.reason}}</text><button catchtap="dismiss" data-id="{{item.id}}">减少推荐</button></view></view>
     <image wx:if="{{covers['img_'+item.id]}}" class="cover" src="{{covers['img_'+item.id]}}" mode="aspectFill" aria-hidden="true"/>
   </view>
   <text wx:if="{{loading && items.length}}" class="hint">正在加载更多…</text>

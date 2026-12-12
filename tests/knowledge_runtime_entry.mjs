@@ -47,5 +47,6 @@ export function markdownParts(source,dark=false) {
 }
 
 export * from '../../web/tools/knowledge/core/study.js';
+export * from '../../web/tools/knowledge/core/lab.js';
 export {drawing,diagram,safeGraphic} from '../../web/knowledge-build/native/visual.js';
 export {chart} from '../../web/knowledge-build/native/chart.js';

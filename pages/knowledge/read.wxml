@@ -35,7 +35,7 @@
     <text wx:if="{{chart.source}}" class="meta">{{chart.source}}</text>
   </view>
 </template>
-<view class="studio {{themeClass}}">
+<view class="studio {{themeClass}} {{seeking?'seeking':(loading?'':opening)}}" bindtouchmove="touchReading">
   <view wx:if="{{loading}}" class="skeleton-read" aria-label="正在读取文章">
     <view class="bar title"></view>
     <view class="bar line"></view>
@@ -48,15 +48,19 @@
   <block wx:else>
     <text class="article-title">{{title}}</text><text class="meta">{{byline}}</text>
     <text wx:if="{{summary}}" class="summary">{{summary}}</text>
-    <button wx:if="{{resume}}" bindtap="resumeReading">继续上次阅读</button>
+    <picker wx:if="{{labLabels.length>1}}" range="{{labLabels}}" value="{{labChoice}}" bindchange="chooseLab">
+      <view class="field lab-choice">分享与导出 · {{labLabels[labChoice]}}　⌄</view>
+    </picker>
+    <text wx:if="{{labNotice}}" class="meta">{{labNotice}}</text>
     <view class="actions reader-tools">
+      <button wx:if="{{resume}}" bindtap="fromStart">从头阅读</button>
       <picker range="{{directory}}" bindchange="jump"><button>目录</button></picker>
       <button data-delta="-2" bindtap="font" aria-label="缩小字号">A−</button>
       <button data-delta="2" bindtap="font" aria-label="放大字号">A＋</button>
       <button wx:if="{{exporting}}" bindtap="cancelExport">取消生成</button>
       <picker wx:elif="{{fileExports}}" range="{{formats}}" bindchange="exportArticle"><button>导出文章</button></picker>
     </view>
-    <view wx:for="{{blocks}}" wx:key="id" wx:for-index="i" id="knowledge-block-{{i}}" class="block" hidden="{{item.hidden || (focus && focus!==item.id)}}" style="font-size:{{font}}rpx">
+    <view wx:for="{{blocks}}" wx:key="id" wx:for-index="i" id="knowledge-block-{{i}}" class="block kind-{{item.kind}}" hidden="{{item.hidden || (focus && focus!==item.id)}}" style="font-size:{{font}}rpx">
       <text class="meta" wx:if="{{item.group}}">{{item.group}}</text>
       <view wx:if="{{item.kind==='group'}}" class="actions">
         <block wx:if="{{item.switchable}}"><button wx:for="{{item.titles}}" wx:for-item="title" wx:key="index" data-i="{{i}}" data-g="{{index}}" bindtap="group">{{title}}</button></block>
@@ -88,7 +92,7 @@
         <text wx:if="{{item.source}}" selectable class="code">{{item.source}}</text><text class="heading">{{item.step.title}}</text>
         <text>{{item.step.text}}</text><text wx:if="{{item.step.line}}" class="meta">执行至第 {{item.step.line}} 行</text>
         <text wx:if="{{item.step.variablesText}}" class="meta">{{item.step.variablesText}}</text>
-        <view class="cells"><text wx:for="{{item.step.cells}}" wx:for-item="cell" wx:key="index" class="token {{cell.active?'active':''}}">{{cell.value}}</text></view>
+        <view class="cells" wx:if="{{item.step.cells.length}}"><text wx:for="{{item.step.cells}}" wx:for-item="cell" wx:key="index" style="{{cell.motion}}" class="token {{cell.active?'active':''}} {{cell.changed?'changed':''}} {{cell.moving?'moving':''}}">{{cell.value}}</text></view>
         <image wx:if="{{item.step.image}}" class="figure" src="{{item.step.image}}" mode="widthFix"/>
         <view class="actions"><button data-i="{{i}}" data-delta="-1" disabled="{{!item.stepIndex}}" bindtap="step">上一步</button>
           <button data-i="{{i}}" bindtap="play">{{item.playing?'暂停':'播放'}}</button><button data-i="{{i}}" data-delta="1" disabled="{{item.stepIndex+1>=item.count}}" bindtap="step">下一步</button>
@@ -97,7 +101,17 @@
       </block>
       <block wx:elif="{{item.kind==='lab'}}">
         <image wx:if="{{item.image}}" class="figure" src="{{item.image}}" mode="widthFix" aria-label="{{item.caption}}"/>
-        <view wx:for="{{item.controls}}" wx:for-item="ctrl" wx:for-index="c" wx:key="key"><text>{{ctrl.label}}　{{ctrl.selected}}</text>
+        <view wx:if="{{item.clock}}" class="timeline">
+          <text>实验进度　{{item.percent}}%</text>
+          <slider min="0" max="{{item.ticks}}" step="1" value="{{(item.values[item.clock.key]-item.clock.min)/item.clock.step}}" activeColor="#93eede" block-size="20" data-i="{{i}}" data-action="seek" bindchanging="clockAction" bindchange="clockAction"/>
+          <view class="actions">
+            <button data-i="{{i}}" data-action="play" bindtap="clockAction">{{item.playing?'暂停':'播放'}}</button>
+            <button data-i="{{i}}" data-action="-1" bindtap="clockAction">上一步</button>
+            <button data-i="{{i}}" data-action="1" bindtap="clockAction">下一步</button>
+            <button data-i="{{i}}" data-action="start" bindtap="clockAction">回到起点</button>
+          </view>
+        </view>
+        <view wx:for="{{item.controls}}" hidden="{{item.clock && ctrl.key===item.clock.key}}" wx:for-item="ctrl" wx:for-index="c" wx:key="key"><text>{{ctrl.label}}　{{ctrl.selected}}</text>
           <slider wx:if="{{ctrl.kind==='range'}}" min="{{ctrl.min}}" max="{{ctrl.max}}" step="{{ctrl.step}}" value="{{ctrl.selected}}" activeColor="#5E8F87" backgroundColor="#DDE5E0" block-color="#5E8F87" block-size="22" data-i="{{i}}" data-c="{{c}}" bindchanging="change" bindchange="change"/>
           <switch wx:elif="{{ctrl.kind==='switch'}}" checked="{{ctrl.selected}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"/>
           <checkbox-group wx:elif="{{ctrl.kind==='multi'}}" data-i="{{i}}" data-c="{{c}}" bindchange="change">
@@ -106,7 +120,7 @@
           <picker wx:elif="{{ctrl.options && ctrl.kind!=='multi'}}" range="{{ctrl.options}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"><view class="field">选择{{ctrl.label}}</view></picker>
           <input wx:elif="{{ctrl.kind==='number'||ctrl.kind==='text'}}" class="field" value="{{ctrl.selected}}" type="{{ctrl.kind==='number'?'digit':'text'}}" data-i="{{i}}" data-c="{{c}}" bindblur="change"/>
         </view>
-        <text wx:for="{{item.outputs}}" wx:key="index" class="meta">{{item}}</text>
+        <view wx:if="{{item.outputs.length}}" class="lab-results"><text wx:for="{{item.outputs}}" wx:key="index">{{item}}</text></view>
 
         <text wx:if="{{item.tableNotice}}" class="meta">{{item.tableNotice}}</text>
         <block wx:if="{{item.chart}}"><template is="chart" data="{{chart:item.chart,i:i}}"/></block>
