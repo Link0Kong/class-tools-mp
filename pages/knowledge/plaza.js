@@ -21,16 +21,16 @@ function openArticle(url) {
 }
 
 Page({
-  data: { q: '', view: 'for_you', items: [], covers:{}, total: 0, loading: true, error: '', skeletons:[1,2,3,4],
+  data: { q: '', category:'',collection:'',tag:'', view: 'for_you', items: [], covers:{}, total: 0, loading: true, error: '', skeletons:[1,2,3,4],
     views: [{key:'for_you',label:'为你推荐'}, {key:'latest',label:'最新'}, {key:'recommended',label:'编辑精选'}, {key:'popular',label:'热门'},
-      {key:'bookmarks',label:'收藏'}, {key:'history',label:'最近阅读'}, {key:'notes',label:'实验记录'}] },
+      {key:'recent',label:'最近更新'}, {key:'bookmarks',label:'收藏'}, {key:'history',label:'最近阅读'}, {key:'notes',label:'实验记录'}] },
   onLoad() {
     this.generation = 0;
     this.scrollTop = 0;
     this.pendingScroll = 0;
     this.offSession=identity.onSessionChange(()=>{
       if(this.visible && this.pageToken!==identity.token()) {
-        this.generation++;this.cursor=null;this.dropCovers();this.setData({items:[],total:0,undo:null,loading:false,error:'账号已切换，请重新读取'});
+        this.generation++;this.cursor=null;this.dropCovers();this.setData({items:[],total:0,noteDraft:'',resume:null,undo:null,loading:false,error:'账号已切换，请重新读取'});
       }
     });
     this.onNetwork=state=>{
@@ -48,12 +48,12 @@ Page({
       this.pageToken = identity.token();
       this.pendingScroll = 0;
       this.dropCovers();
-      this.setData({items: [], total: 0, covers: {}, loading: true, error: ''});
+      this.setData({items: [],noteDraft:'',resume:null,total: 0, covers: {}, loading: true, error: ''});
       this.load(false);
       return;
     }
     if (this.data.items.length) {
-      this.resumeCovers();
+      this.resumeCovers();this.resumeCard();
       if (this.pendingScroll) {
         const y = this.pendingScroll;
         this.pendingScroll = 0;
@@ -84,16 +84,27 @@ Page({
     this.generation++; clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.load(false), 250);
   },
   choose(e) { this.pendingScroll=0;this.scrollTop=0;this.setData({view:e.currentTarget.dataset.key}); this.load(false); },
+  filter(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value.trim()});},
+  apply(){this.pendingScroll=0;this.load(false);},
+  resumeCard(){
+    const generation=this.generation;
+    if(!this.visible||this.data.view==='notes'||this.data.view==='history')return;
+    api.request('articles?view=history&limit=5').then(r=>{
+      if(this.visible&&this.generation===generation)this.setData({resume:r.items.find(a=>a.progress>0&&a.progress<1)||null});
+    }).catch(()=>{});
+  },
   async load(append) {
     const generation = ++this.generation;
     this.pageToken=identity.token();
+    if(!append)this.resumeCard();
     if(!append || !this.coverSession){this.dropCovers();this.coverSession=new PlazaCovers(this);}
     const items = append ? this.data.items : [];
     this.setData({ items, loading:true, error:'' });
     try {
       const view=this.data.view, ranked=view==='for_you',notes=view==='notes';
       const result=await api.request((notes?'notes?':ranked?'feed?':'articles?')+api.query({view,q:this.data.q,
-        offset:items.length,cursor:ranked && append?this.cursor:'',limit:30}));
+        category:this.data.category,collection:this.data.collection,tag:this.data.tag,offset:items.length,cursor:ranked && append?this.cursor:'',limit:30}));
+      if(!notes)result.items.forEach(item=>item.percent=Math.round((item.progress||0)*100));
       if(notes)result.items=result.items.map(n=>({...n,id:n.article+'~'+n.block}));
       if(ranked && this.generation===generation)this.cursor=result.nextCursor;
       if (this.visible && this.generation === generation) {
@@ -108,6 +119,7 @@ Page({
       }
     } catch (err) {
       if (this.visible && this.generation === generation) {
+        if(err.status===409&&append){this.cursor=null;return this.load(false);}
         if(err.status===404 && this.data.view==='for_you'){this.setData({view:'latest'});return this.load(false);}
         if (err.status === 401) { identity.onAuthExpired(); return; }
         this.setData({error:err.message});
@@ -161,6 +173,17 @@ Page({
       wx.showToast({ title: e.message, icon: 'none' });
     }
   },
+  async editNote(e){
+    const row=this.data.items[Number(e.currentTarget.dataset.i)],epoch=this.generation;
+    const result=await wx.showModal({title:'编辑实验记录',content:row.text,editable:true});
+    if(!result.confirm||!result.content?.trim()||epoch!==this.generation)return;
+    try{
+      await api.request('notes/'+row.article+'/'+row.block,'PUT',{text:result.content,baseRevision:row.revision});
+      if(epoch===this.generation)this.load(false);
+    }catch(err){
+      if(epoch===this.generation)this.setData({noteDraft:result.content,error:err.message});
+    }
+  },
   async deleteNote(e) {
     const row = this.data.items[Number(e.currentTarget.dataset.i)],
       epoch = this.generation;
@@ -196,7 +219,7 @@ Page({
   retry() { this.load(false); },
   open(e) {
     const id = e.currentTarget.dataset.id;
-    if (api.ID.test(id)) openArticle('/pages/knowledge/read?id=' + encodeURIComponent(id));
+    if (api.ID.test(id)) openArticle('/pages/knowledge/read?id=' + encodeURIComponent(id)+(api.ID.test(e.currentTarget.dataset.block||'')?'&block='+encodeURIComponent(e.currentTarget.dataset.block):''));
   },
   onAddToFavorites() {return {title:'班级工具 · 知识广场'};},
   onShareAppMessage() { return share.message({title:'班级工具 · 知识广场',path:'/pages/knowledge/plaza'}); }

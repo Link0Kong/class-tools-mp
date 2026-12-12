@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import katex from 'katex';
 import {nativeFormula} from './knowledge_math.mjs';
+export {runExample} from '../../web/tools/knowledge/core/teaching.js';
 export {expression} from 'shared-expression';
 export {readSignals, formatSignal} from '../../web/tools/knowledge/core/signals.js';
 export {learningLabels, learningState, learningChange, learningView} from '../../web/tools/knowledge/core/learning-model.js';
@@ -44,3 +45,7 @@ export function markdownParts(source,dark=false) {
   if(html)parts.push({html});
   return parts;
 }
+
+export * from '../../web/tools/knowledge/core/study.js';
+export {drawing,diagram,safeGraphic} from '../../web/knowledge-build/native/visual.js';
+export {chart} from '../../web/knowledge-build/native/chart.js';

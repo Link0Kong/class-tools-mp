@@ -16,6 +16,13 @@ const entries = fs.readdirSync(path.join(web,'docs/knowledge-studio/lessons')).f
 function makeProject() {
   const copy = file => {fs.mkdirSync(path.dirname(path.join(project,file)),{recursive:true});fs.cpSync(path.join(mp,file),path.join(project,file),{recursive:true});};
   ['pages/knowledge','utils/share.js','utils/appearance.js','images/share/default.png','app.wxss'].forEach(copy);
+  // Keep the real download, session checks and file stat. Intercept the final OS
+  // handoff only in the disposable copy so acceptance can never share a file.
+  const files=path.join(project,'pages/knowledge/files.js');
+  const source=fs.readFileSync(files,'utf8');
+  assert.ok(source.includes('deliver(res.tempFilePath,status.name)'));
+  fs.writeFileSync(files,source.replace('deliver(res.tempFilePath,status.name)',
+    'page.setData({qaDelivered:{name:status.name,size:status.size,signature:wx.arrayBufferToBase64(wx.getFileSystemManager().readFileSync(res.tempFilePath,undefined,0,12))}})'));
   const api = path.join(project,'pages/knowledge/api.js');
   fs.writeFileSync(api,fs.readFileSync(api,'utf8').replace('https://tool.furina.fun',origin));
   fs.writeFileSync(path.join(project,'app.js'),"App({appearance:require('./utils/appearance'),globalData:{qaToken:'test-reader'}});");
@@ -172,7 +179,7 @@ async function learningTests(app) {
 }
 async function main() {
   makeProject(); fs.mkdirSync(output,{recursive:true});
-  const fixture=spawn('python',['-X','utf8',path.join(web,'deploy/tests/knowledge_fixture.py'),'--port',String(port)],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+  const fixture=spawn('python',['-X','utf8',path.join(web,'deploy/tests/knowledge_fixture.py'),'--port',String(port)],{env:{...process.env,TEMP:output,TMP:output,TMPDIR:output},windowsHide:true,stdio:['ignore','pipe','pipe']});
   let app;
   try {
     await new Promise((resolve,reject)=>{fixture.stdout.once('data',resolve);fixture.once('exit',c=>reject(Error('fixture exit '+c)));fixture.stderr.on('data',chunk=>process.stderr.write(chunk));});
@@ -194,10 +201,15 @@ async function main() {
       }
       if(!app)throw Error('微信开发者工具自动化未连接。'+log.slice(0,1800));
     } else app=await automator.launch({projectPath:project,port:9458,timeout:45000,trustProject:true});
+    app.on('exception',err=>console.error('知识工坊脚本错误',String(err.message||err).slice(0,350)));
     let home;
     for(let i=0;i<45&&!home;i++) {
       try {home=await app.currentPage();} catch {}
       if(!home)await wait(500);
+    }
+    if(!home){
+      await app.screenshot({path:path.join(output,'wechat-startup.png')}).catch(()=>{});
+      home=await app.reLaunch('/pages/knowledge/plaza');
     }
     if(!home)throw Error('微信开发者工具没有载入首屏');
     if(home.path!=='pages/knowledge/plaza')home=await app.reLaunch('/pages/knowledge/plaza');
@@ -230,6 +242,24 @@ async function main() {
         assert.equal((await dataOf(app)).blocks[qi].questions[0].feedback,'回答正确');
         await action(app,'reset',{currentTarget:{dataset:{i}}});
         assert.equal((await dataOf(app)).blocks[i].outputs.join(),start);
+      }
+      if(doc.id==='sorting'){
+        assert.equal(data.fileExports,true);
+        for(const [format,signature] of [['HTML','<!doctype'],['PDF','%pdf-'],['PNG 长图','\x89png']]){
+          const index=data.formats.indexOf(format);
+          assert.ok(index>=0);
+          await action(app,'exportArticle',{detail:{value:index}});
+          let file;
+          for(let n=0;n<160&&!file;n++){
+            await wait(300);
+            const d=await dataOf(app);
+            if(d.qaDelivered&&!d.exporting)file=d.qaDelivered;
+          }
+          assert.ok(file?.size>100,format);
+          assert.ok(Buffer.from(file.signature,'base64').toString('latin1').toLowerCase().startsWith(signature),format);
+          console.log('PASS verified WeChat download',format,file.size);
+          await app.evaluate(()=>{getCurrentPages().slice(-1)[0].setData({qaDelivered:null});});
+        }
       }
       console.log('READ',doc.title,data.blocks.length);
       await app.callWxMethod('navigateBack',{delta:1}); await waitData(app,x=>x.items?.length===entries.length);

@@ -2,6 +2,12 @@
 <view class="studio {{themeClass}}">
   <view class="knowledge-head"><text class="plaza-title">知识广场</text><button bindtap="preferences">阅读偏好</button></view>
   <input wx:if="{{view!=='notes'}}" class="search" placeholder="搜索标题、作者或正文" value="{{q}}" bindinput="search" confirm-type="search" aria-label="搜索知识文章"/>
+  <view wx:if="{{view!=='notes'}}" class="knowledge-filters">
+    <input placeholder="学科" data-field="category" value="{{category}}" bindinput="filter"/>
+    <input placeholder="专栏" data-field="collection" value="{{collection}}" bindinput="filter"/>
+    <input placeholder="标签" data-field="tag" value="{{tag}}" bindinput="filter"/>
+    <button bindtap="apply">筛选</button>
+  </view>
   <scroll-view scroll-x class="views"><button wx:for="{{views}}" wx:key="key" class="filter {{view===item.key?'selected':''}}" data-key="{{item.key}}" bindtap="choose">{{item.label}}</button></scroll-view>
   <view wx:if="{{loading && !items.length}}" class="skeleton-list" aria-label="正在读取文章">
     <view wx:for="{{skeletons}}" wx:key="*this" class="skeleton story-card">
@@ -9,13 +15,17 @@
       <view class="skeleton-cover bar"></view>
     </view>
   </view>
+  <button wx:if="{{resume && !q && !category && !collection && !tag && view!=='notes' && view!=='history'}}" data-id="{{resume.id}}" bindtap="open">继续阅读 · {{resume.title}}</button>
   <button wx:if="{{undo && view==='for_you'}}" data-id="{{undo}}" data-undo="yes" bindtap="dismiss">撤销减少推荐</button>
   <block wx:if="{{view==='notes'}}"><button bindtap="exportNotes">导出我的实验记录</button>
-    <view class="story-card note-card" wx:for="{{items}}" wx:key="id"><text selectable>{{item.text}}</text><button data-i="{{index}}" bindtap="deleteNote">删除记录</button></view>
+    <text wx:if="{{noteDraft}}" selectable>未保存的编辑 · {{noteDraft}}</text>
+    <view class="story-card note-card" wx:for="{{items}}" wx:key="id"><text selectable>{{item.text}}</text>
+      <button data-id="{{item.article}}" data-block="{{item.block}}" bindtap="open">查看原文</button>
+      <button data-i="{{index}}" bindtap="editNote">编辑</button><button data-i="{{index}}" bindtap="deleteNote">删除记录</button></view>
   </block>
   <view wx:if="{{view!=='notes'}}" wx:for="{{items}}" wx:key="id" id="knowledge-story-{{index}}" class="story story-card" role="button" data-id="{{item.id}}" bindtap="open">
     <view class="story-copy"><text class="title">{{item.title}}</text><text wx:if="{{item.summary}}" class="summary">{{item.summary}}</text>
-      <text class="meta">{{item.author}} {{item.category}}</text><view wx:if="{{item.reason}}" class="reason"><text>{{item.reason}}</text><button catchtap="dismiss" data-id="{{item.id}}">减少推荐</button></view></view>
+      <text class="meta">{{item.author}} {{item.category}} <text wx:if="{{item.progress>0}}">已读 {{item.percent}}%</text></text><view wx:if="{{item.reason}}" class="reason"><text>{{item.reason}}</text><button catchtap="dismiss" data-id="{{item.id}}">减少推荐</button></view></view>
     <image wx:if="{{covers['img_'+item.id]}}" class="cover" src="{{covers['img_'+item.id]}}" mode="aspectFill" aria-hidden="true"/>
   </view>
   <text wx:if="{{loading && items.length}}" class="hint">正在加载更多…</text>

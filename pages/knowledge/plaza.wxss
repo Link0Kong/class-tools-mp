@@ -10,3 +10,8 @@
 .hint{display:block;padding:20rpx 0}
 @media (min-width: 700px){.story-card{width:calc(50% - 8rpx);display:inline-flex;vertical-align:top;margin-right:16rpx}.skeleton-list{display:flex;flex-wrap:wrap;gap:0 16rpx}}
 .knowledge-head,.reason{display:flex;align-items:center;justify-content:space-between;gap:16rpx}.plaza-title{font-weight:700;font-size:46rpx}.knowledge-head button,.reason button{margin:0;font-size:24rpx}.knowledge-head{margin-bottom:20rpx}.reason{color:var(--md-primary);font-size:24rpx}.note-card{display:block;white-space:pre-wrap}
+
+.knowledge-filters{display:flex;align-items:center;gap:12rpx;margin:14rpx 0}
+.knowledge-filters input{min-width:0;flex:1;padding:12rpx;border-bottom:1rpx solid var(--md-outline-variant)}
+.knowledge-filters button{margin:0;font-size:26rpx}
+.note-card{flex-wrap:wrap}

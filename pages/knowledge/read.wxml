@@ -28,7 +28,7 @@
             <view class="chart-zero {{chart.zero===100?'chart-zero-end':''}}" style="left:{{chart.zero}}%"></view>
           </view>
         </view>
-        <text wx:if="{{series.omitted}}" class="meta">已显示前 50 项，另有 {{series.omitted}} 项可在完整阅读器查看。</text>
+        <text wx:if="{{series.omitted}}" class="meta">预览前 50 项，还有 {{series.omitted}} 项。</text>
       </block>
     </view>
     <text wx:if="{{chart.fallback}}" selectable class="meta">{{chart.fallback}}</text>
@@ -49,8 +49,20 @@
     <text class="article-title">{{title}}</text><text class="meta">{{byline}}</text>
     <text wx:if="{{summary}}" class="summary">{{summary}}</text>
     <button wx:if="{{resume}}" bindtap="resumeReading">继续上次阅读</button>
-    <view wx:for="{{blocks}}" wx:key="id" wx:for-index="i" id="knowledge-block-{{i}}" class="block">
-      <block wx:if="{{item.kind==='markdown'}}"><block wx:for="{{item.parts}}" wx:for-item="part" wx:key="index">
+    <view class="actions reader-tools">
+      <picker range="{{directory}}" bindchange="jump"><button>目录</button></picker>
+      <button data-delta="-2" bindtap="font" aria-label="缩小字号">A−</button>
+      <button data-delta="2" bindtap="font" aria-label="放大字号">A＋</button>
+      <button wx:if="{{exporting}}" bindtap="cancelExport">取消生成</button>
+      <picker wx:elif="{{fileExports}}" range="{{formats}}" bindchange="exportArticle"><button>导出文章</button></picker>
+    </view>
+    <view wx:for="{{blocks}}" wx:key="id" wx:for-index="i" id="knowledge-block-{{i}}" class="block" hidden="{{item.hidden || (focus && focus!==item.id)}}" style="font-size:{{font}}rpx">
+      <text class="meta" wx:if="{{item.group}}">{{item.group}}</text>
+      <view wx:if="{{item.kind==='group'}}" class="actions">
+        <block wx:if="{{item.switchable}}"><button wx:for="{{item.titles}}" wx:for-item="title" wx:key="index" data-i="{{i}}" data-g="{{index}}" bindtap="group">{{title}}</button></block>
+        <text wx:else class="heading">{{item.caption}}</text>
+      </view>
+      <block wx:elif="{{item.kind==='markdown'}}"><block wx:for="{{item.parts}}" wx:for-item="part" wx:key="index">
         <rich-text nodes="{{part.html}}" selectable aria-label="{{item.caption}}"/>
         <block wx:for="{{part.refs}}" wx:for-item="ref" wx:key="index">
           <image wx:if="{{media['img_'+ref.id]}}" class="figure" src="{{media['img_'+ref.id]}}" mode="widthFix" aria-label="{{ref.alt}}"/>
@@ -58,9 +70,20 @@
       </block></block>
       <scroll-view wx:elif="{{item.kind==='math'}}" scroll-x class="formula"><image src="{{item.formula.url}}" style="width:{{item.formula.w}}px;height:{{item.formula.h}}px" mode="aspectFit" aria-label="{{item.caption}}"/></scroll-view>
       <image wx:elif="{{item.kind==='svg'}}" class="figure" src="{{item.image}}" mode="widthFix" lazy-load aria-label="{{item.caption}}"/>
-      <text wx:elif="{{item.kind==='code'||item.kind==='label'}}" selectable class="{{item.kind==='code'?'code':'heading'}}">{{item.text}}</text>
-      <block wx:elif="{{item.kind==='data-table'}}"><template is="table" data="{{table:item.table}}"/><text wx:if="{{item.remaining}}" class="meta">另有 {{item.remaining}} 行，可在完整阅读器查看。</text></block>
-      <block wx:elif="{{item.kind==='chart'}}"><template is="chart" data="{{chart:item.chart,i:i}}"/></block>
+      <view wx:elif="{{item.kind==='code'||item.kind==='label'}}">
+        <text selectable class="{{item.kind==='code'?'code':'heading'}}">{{item.text}}</text>
+        <view class="actions" wx:if="{{item.kind==='code'}}">
+          <button data-i="{{i}}" data-action="copy" bindtap="code">复制代码</button>
+          <button wx:if="{{item.runnable}}" data-i="{{i}}" bindtap="code">运行预览</button>
+        </view>
+        <text wx:if="{{item.output}}" class="code" selectable>{{item.output}}</text>
+        <image wx:if="{{item.preview}}" class="figure" src="{{item.preview}}" mode="widthFix"/>
+      </view>
+      <block wx:elif="{{item.kind==='data-table'}}"><text class="heading">{{item.caption}}</text></block>
+      <block wx:elif="{{item.kind==='chart'}}">
+        <image wx:if="{{item.image}}" class="figure" src="{{item.image}}" mode="widthFix"/>
+        <view class="actions"><button wx:for="{{item.legends}}" wx:for-item="legend" wx:key="index" data-i="{{i}}" data-action="series" data-n="{{index}}" bindtap="dataAction">{{legend.enabled?'●':'○'}} {{legend.label}}</button></view>
+        <template is="chart" data="{{chart:item.chart,i:i}}"/></block>
       <block wx:elif="{{item.kind==='steps'||item.kind==='animation'||item.kind==='code-trace'}}">
         <text wx:if="{{item.source}}" selectable class="code">{{item.source}}</text><text class="heading">{{item.step.title}}</text>
         <text>{{item.step.text}}</text><text wx:if="{{item.step.line}}" class="meta">执行至第 {{item.step.line}} 行</text>
@@ -68,18 +91,23 @@
         <view class="cells"><text wx:for="{{item.step.cells}}" wx:for-item="cell" wx:key="index" class="token {{cell.active?'active':''}}">{{cell.value}}</text></view>
         <image wx:if="{{item.step.image}}" class="figure" src="{{item.step.image}}" mode="widthFix"/>
         <view class="actions"><button data-i="{{i}}" data-delta="-1" disabled="{{!item.stepIndex}}" bindtap="step">上一步</button>
-          <button data-i="{{i}}" bindtap="play">{{item.playing?'暂停':'播放'}}</button><button data-i="{{i}}" data-delta="1" disabled="{{item.stepIndex+1>=item.count}}" bindtap="step">下一步</button></view>
+          <button data-i="{{i}}" bindtap="play">{{item.playing?'暂停':'播放'}}</button><button data-i="{{i}}" data-delta="1" disabled="{{item.stepIndex+1>=item.count}}" bindtap="step">下一步</button>
+          <button data-i="{{i}}" bindtap="speed">{{item.speed||1}}×</button>
+          <button data-i="{{i}}" bindtap="restart">重置</button></view>
       </block>
       <block wx:elif="{{item.kind==='lab'}}">
         <image wx:if="{{item.image}}" class="figure" src="{{item.image}}" mode="widthFix" aria-label="{{item.caption}}"/>
         <view wx:for="{{item.controls}}" wx:for-item="ctrl" wx:for-index="c" wx:key="key"><text>{{ctrl.label}}　{{ctrl.selected}}</text>
           <slider wx:if="{{ctrl.kind==='range'}}" min="{{ctrl.min}}" max="{{ctrl.max}}" step="{{ctrl.step}}" value="{{ctrl.selected}}" activeColor="#5E8F87" backgroundColor="#DDE5E0" block-color="#5E8F87" block-size="22" data-i="{{i}}" data-c="{{c}}" bindchanging="change" bindchange="change"/>
           <switch wx:elif="{{ctrl.kind==='switch'}}" checked="{{ctrl.selected}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"/>
+          <checkbox-group wx:elif="{{ctrl.kind==='multi'}}" data-i="{{i}}" data-c="{{c}}" bindchange="change">
+            <label wx:for="{{ctrl.options}}" wx:for-item="opt" wx:key="index"><checkbox value="{{opt}}" checked="{{ctrl.checks[index]}}"/>{{opt}}</label>
+          </checkbox-group>
           <picker wx:elif="{{ctrl.options && ctrl.kind!=='multi'}}" range="{{ctrl.options}}" data-i="{{i}}" data-c="{{c}}" bindchange="change"><view class="field">选择{{ctrl.label}}</view></picker>
           <input wx:elif="{{ctrl.kind==='number'||ctrl.kind==='text'}}" class="field" value="{{ctrl.selected}}" type="{{ctrl.kind==='number'?'digit':'text'}}" data-i="{{i}}" data-c="{{c}}" bindblur="change"/>
         </view>
         <text wx:for="{{item.outputs}}" wx:key="index" class="meta">{{item}}</text>
-        <template wx:if="{{item.table}}" is="table" data="{{table:item.table}}"/>
+
         <text wx:if="{{item.tableNotice}}" class="meta">{{item.tableNotice}}</text>
         <block wx:if="{{item.chart}}"><template is="chart" data="{{chart:item.chart,i:i}}"/></block>
         <button data-i="{{i}}" bindtap="reset">重置实验</button>
@@ -102,13 +130,33 @@
         <checkbox-group wx:if="{{question.kind==='multiple'}}" data-i="{{i}}" data-q="{{q}}" bindchange="answer"><label wx:for="{{question.choices}}" wx:key="index" class="choice"><checkbox value="{{item}}"/>{{item}}</label></checkbox-group>
         <input wx:elif="{{question.kind==='text'}}" placeholder="输入答案" class="field" data-i="{{i}}" data-q="{{q}}" bindinput="answer"/>
         <radio-group wx:else data-i="{{i}}" data-q="{{q}}" bindchange="answer"><label wx:for="{{question.choices}}" wx:key="index" class="choice"><radio value="{{item}}"/>{{item}}</label></radio-group>
-        <view class="actions"><button data-i="{{i}}" data-q="{{q}}" bindtap="grade">检查答案</button><button wx:if="{{question.hint<question.hints.length}}" data-i="{{i}}" data-q="{{q}}" bindtap="hint">提示</button></view>
+        <view class="actions"><button data-i="{{i}}" data-q="{{q}}" bindtap="grade">检查答案</button><button data-i="{{i}}" data-q="{{q}}" bindtap="revealAnswer">查看答案</button><button wx:if="{{question.hint<question.hints.length}}" data-i="{{i}}" data-q="{{q}}" bindtap="hint">提示</button></view>
         <text wx:if="{{question.hint}}" class="meta">{{question.hints[question.hint-1]}}</text>
         <text wx:if="{{question.feedback}}">{{question.feedback}}　{{question.explanation}}</text>
       </view></block>
       <text wx:else selectable>{{item.fallback}}</text>
+      <button wx:if="{{item.kind==='quiz'}}" data-i="{{i}}" bindtap="reset">重新作答</button>
+      <view wx:if="{{item.kind==='data-table'||item.sortable||(item.kind==='lab'&&item.table)}}">
+        <input class="field" data-i="{{i}}" data-action="search" bindconfirm="dataAction" placeholder="输入关键词，确认筛选" confirm-type="search"/>
+        <view class="actions">
+          <picker wx:if="{{item.kind!=='chart'}}" range="{{item.table.columns}}" data-i="{{i}}" data-action="column" bindchange="dataAction"><button>选择排序列</button></picker>
+          <button data-i="{{i}}" data-action="sort" data-n="1" bindtap="dataAction">升序</button>
+          <button data-i="{{i}}" data-action="sort" data-n="-1" bindtap="dataAction">降序</button>
+        </view>
+      </view>
+      <view wx:if="{{item.table}}">
+        <template is="table" data="{{table:item.table}}"/>
+        <view class="actions"><button wx:if="{{item.table.page}}" data-i="{{i}}" data-action="page" data-n="-1" bindtap="dataAction">上一页数据</button>
+          <text class="meta">{{item.table.total}} 行 · {{item.table.page+1}} / {{item.table.last+1}}</text>
+          <button wx:if="{{item.table.page<item.table.last}}" data-i="{{i}}" data-action="page" data-n="1" bindtap="dataAction">下一页数据</button>
+        </view>
+      </view>
+      <view class="actions" wx:if="{{item.exports}}">
+        <button data-i="{{i}}" bindtap="focus">{{focus?'退出全屏':'全屏'}}</button>
+        <block wx:if="{{fileExports}}"><button wx:for="{{item.exports}}" wx:key="*this" wx:for-item="format" data-i="{{i}}" data-format="{{format}}" disabled="{{exporting}}" bindtap="exportBlock">下载 {{format}}</button></block>
+      </view>
     </view>
-    <button wx:if="{{more}}" bindtap="nextBlocks">继续阅读</button>
+    <button wx:if="{{more && !focus}}" bindtap="nextBlocks">继续阅读</button>
     <view class="actions"><button wx:if="{{canBookmark}}" disabled="{{busy}}" bindtap="bookmark">{{bookmarked?'取消收藏':'收藏文章'}}</button><button wx:if="{{canBookmark}}" disabled="{{busy}}" bindtap="like">{{liked?'取消点赞':'点赞'}}</button><button bindtap="copy">复制网页链接</button><button wx:if="{{canBookmark}}" bindtap="correct">私下纠错</button></view>
     <view wx:if="{{related.length}}" class="block"><text class="heading">延伸阅读</text><button wx:for="{{related}}" wx:key="id" data-id="{{item.id}}" bindtap="relatedArticle">{{item.title}} · {{item.reason}}</button></view>
   </block>

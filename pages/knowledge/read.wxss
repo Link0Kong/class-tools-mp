@@ -33,3 +33,8 @@
 
 .token{border:1rpx solid var(--md-outline);padding:4rpx 12rpx}.token.active{border:4rpx solid var(--md-primary);font-weight:700}
 .learn-line{display:block;margin:12rpx 0;overflow-wrap:anywhere}.block textarea{box-sizing:border-box;width:100%;margin:12rpx 0;padding:14rpx;border:1rpx solid var(--md-outline-variant)}
+
+.reader-tools{position:sticky;top:0;z-index:4;background:var(--md-surface);padding:12rpx 0;align-items:center}
+.reader-tools button{min-width:80rpx;padding:8rpx 16rpx}
+.block[hidden]{display:none}
+.block .code{font-size:.84em}

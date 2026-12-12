@@ -154,17 +154,16 @@ test('reader events recompute derived values and axis after change/reset while r
   assert.equal(view().chart.series[1].open,false);
   assert.deepEqual(block,original);
 });
-test('aggregates, future versions and uncomputable charts use author fallback without stale rows', () => {
+test('joined aggregates recompute, future versions and uncomputable charts use author fallback without stale rows', () => {
   const p={...spec('bar',[999]),aggregate:{operation:'count',groupColumn:0}};
   const model=reader.model({version:1,type:'interactive',fallback,props:{
     table:{columns:['a'],rows:[[1]],join:{columns:['b'],rows:[[1]],leftColumn:0,rightColumn:0}},chart:p,
   }});
   assert.equal(model.kind,'lab');
-  assert.equal(model.table,null);
-  assert.equal(model.chart.mode,'fallback');
-  assert.equal(model.chart.fallback,fallback);
-  assert.match(model.chart.notice,/完整阅读器/);
-  assert.deepEqual(model.chart.series,[]);
+  assert.deepEqual(model.table.rows,[[1,1]]);
+  assert.equal(model.chart.mode,'bar');
+  assert.equal(points(model.chart)[0].value,'1');
+  assert.equal(reader.model({version:1,type:'interactive',fallback,props:{chart:p}}).chart.mode,'fallback');
   const lab=reader.model({version:1,type:'interactive',fallback,props:{chart:spec('bar',['('])}});
   assert.equal(lab.kind,'lab');
   assert.equal(lab.chart.fallback,fallback);
