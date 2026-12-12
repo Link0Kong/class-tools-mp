@@ -1,0 +1,65 @@
+<page-meta page-style="{{themeStyle}}"></page-meta>
+<view class="wrap {{themeClass}}">
+<view class="bar"><button size="mini" data-cmd="back" bindtap="tap" wx:if="{{screen!=='list'||selected}}" >‹ 返回</button><button size="mini" data-cmd="refresh" bindtap="tap" wx:if="{{screen!=='edit'}}" >刷新</button><text wx:if="{{busy}}">同步中…</text></view>
+<view class="error" wx:if="{{error}}">{{error}}</view>
+<block wx:if="{{screen==='list'}}">
+ <button size="mini" data-cmd="publish" bindtap="tap" wx:if="{{admin}}" >发布通知</button>
+ <view class="box" wx:if="{{card}}">
+  <view class="title">{{card.title}}</view>{{card.summary}}
+  <view wx:for="{{card.blocks}}" wx:key="id" class="line">
+    <image wx:if="{{item.version===1&&item.type==='image'}}" mode="widthFix" src="{{item.url}}"/>
+    <text selectable>{{item.version===1?item.text:item.fallbackText||item.text}}</text>
+    <button wx:if="{{item.url}}" size="mini" bindtap="copy" data-url="{{item.url}}">复制链接</button>
+  </view>
+  <button size="mini" data-cmd="attach" bindtap="tap" wx:if="{{admin}}" >添加交互</button><button size="mini" data-cmd="editNotice" bindtap="tap" wx:if="{{admin&&card.manual}}" >编辑正文</button><button size="mini" data-cmd="hide" bindtap="tap" wx:if="{{admin}}" >{{card.hidden?'恢复通知':'隐藏通知'}}</button>
+ </view>
+ <view class="title">我的活动 · {{actions.length}}</view>
+ <view class="box" wx:for="{{actions}}" wx:key="interactionId" bindtap="tap" data-cmd="view" data-id="{{item.interactionId}}">
+   <view class="muted">{{item.label}} · {{item.mode}}</view><view class="title">{{item.title}}  ›</view>
+   {{item.when}} 截止　{{item.paused?'已暂停':item.closed?'已截止':item.status}}
+ </view>
+ <block wx:if="{{!selected}}"><view class="title">全部通知</view>
+ <view class="line" wx:for="{{notices}}" wx:key="id" bindtap="tap" data-cmd="notice" data-id="{{item.id}}">{{item.hidden?'[已隐藏] ':''}}{{item.title}} ›</view></block>
+</block>
+<view class="box" wx:elif="{{screen==='action'}}">
+ <view class="title">{{active.title}}</view>{{active.mode}} · {{active.status}}<view class="muted">{{active.when}} 截止　{{active.paused?'已暂停':''}}</view>
+ <button wx:if="{{active.unsupported}}" bindtap="copy" data-url="{{web}}">复制新版网页办理地址</button>
+ <block wx:else>
+  <button wx:if="{{active.kind==='external'}}" bindtap="copy" data-url="{{active.spec.url}}">复制外部办理链接</button>
+  <radio-group data-path="slot" bindchange="input"><label wx:for="{{slots}}" wx:key="id"><radio value="{{item.id}}" checked="{{slot===item.id}}"/>{{item.label}}　剩余 {{item.remaining}}</label></radio-group>
+  <view wx:for="{{questions}}" wx:key="id" class="line">{{item.label}}{{item.required?' *':''}}
+   <radio-group wx:if="{{item.type==='choice'}}" data-path="questions[{{index}}].value" bindchange="input"><label wx:for="{{item.options}}" wx:for-item="o" wx:key="*this"><radio value="{{o}}" checked="{{item.value===o}}"/>{{o}}</label></radio-group>
+   <input wx:else value="{{item.value}}" bindinput="input" data-path="questions[{{index}}].value" placeholder="{{item.type==='date'?'年-月-日':item.type==='number'?'请输入数字':'请输入'}}"/>
+  </view>
+  <button size="mini" data-cmd="submit" bindtap="tap" wx:if="{{active.enabled&&(!active.live||active.kind==='signup'||questions.length>0)}}" >{{active.kind==='external'?'本人已完成':active.live?'保存修改':active.kind==='receipt'?'提交回执':'提交'}}</button><button size="mini" data-cmd="withdraw" bindtap="tap" wx:if="{{active.canWithdraw}}" >撤回</button>
+  <view class="line"><button size="mini" data-cmd="configure" bindtap="tap" wx:if="{{active.rightsMap.manage||admin}}" >管理活动</button><button size="mini" data-cmd="pause" bindtap="tap" wx:if="{{active.rightsMap.manage||admin}}" >{{active.paused?'恢复':'暂停'}}</button><button size="mini" data-cmd="stats" bindtap="tap" wx:if="{{active.rightsMap.stats}}" >统计</button><button size="mini" data-cmd="details" bindtap="tap" wx:if="{{active.rightsMap.details}}" >明细</button><button size="mini" data-cmd="export" bindtap="tap" wx:if="{{active.rightsMap.export}}" >导出</button></view>
+  <block wx:if="{{admin}}">{{active.ai.reason}}<view><button size="mini" data-cmd="grant" bindtap="tap" >授权</button><button size="mini" data-cmd="correct" bindtap="tap" >纠正参与要求</button><button size="mini" data-cmd="relink" bindtap="tap" >重新关联</button></view></block>
+ </block>
+</view>
+<block wx:elif="{{screen==='results'}}">
+ {{counts}}<view class="box" wx:for="{{rows}}" wx:key="id">{{item.seat}}号　{{item.name}} · {{item.state}}
+ <view class="muted">{{item.when}}</view><text>{{item.response}}</text><button size="mini" data-cmd="verify" bindtap="tap" wx:if="{{admin&&item.status==='self'}}" data-id="{{item.id}}">核实完成</button></view>
+</block>
+<view wx:elif="{{screen==='edit'}}" class="box">
+ <block wx:if="{{op==='publish'||op==='editNotice'}}">
+  <view class="title">通知正文</view><input value="{{draft.title}}" data-path="draft.title" bindinput="input" placeholder="通知标题"/><input value="{{draft.summary}}" data-path="draft.summary" bindinput="input" placeholder="摘要"/>
+  范围可填 all（全员）、committee、league、admin 或 seats:1,2<input value="{{draft.audience}}" data-path="draft.audience" bindinput="input" placeholder=""/>
+  <view class="inset" wx:for="{{draft.blocks}}" wx:for-index="i" wx:key="id"><picker range="{{types}}" range-key="label" data-options="types" data-path="draft.blocks[{{i}}].type" bindchange="input">模块 {{item.type}} ▾</picker><textarea value="{{item.text}}" placeholder="模块文字或说明，表格用 | 分列，换行分行" data-path="draft.blocks[{{i}}].text" bindinput="input" maxlength="6000"/><input value="{{item.url}}" data-path="draft.blocks[{{i}}].url" bindinput="input" placeholder="图片、附件或链接的 HTTPS 地址"/><button size="mini" data-key="blocks" bindtap="row" data-i="{{i}}">移除</button></view><button size="mini" data-key="blocks" bindtap="row" >添加模块</button>
+ </block>
+ <block wx:if="{{op==='publish'||op==='attach'}}"><picker range="{{kinds}}" range-key="label" data-options="kinds" data-path="draft.kind" bindchange="input">交互类型 {{draft.kind}} ▾</picker></block>
+ <block wx:if="{{draft.kind}}">
+  <input wx:if="{{op==='attach'}}" value="{{draft.occurrence}}" data-path="draft.occurrence" bindinput="input" placeholder="期次标识（长期安排可填）"/>
+  <input value="{{draft.actionTitle}}" data-path="draft.actionTitle" bindinput="input" placeholder="活动名称"/>北京时间<input value="{{draft.opens}}" data-path="draft.opens" bindinput="input" placeholder="开放时间，留空立即开放"/><input value="{{draft.deadline}}" data-path="draft.deadline" bindinput="input" placeholder="截止时间，如 2027-01-01 18:00"/>
+  <view wx:if="{{draft.kind==='external'}}"><input value="{{draft.url}}" data-path="draft.url" bindinput="input" placeholder="收集表 HTTPS 地址"/></view>
+  <view wx:if="{{draft.kind==='signup'}}"><view class="inset" wx:for="{{draft.slots}}" wx:for-index="i" wx:key="id"><input value="{{item.label}}" data-path="draft.slots[{{i}}].label" bindinput="input" placeholder="场次名称"/>名额<input value="{{item.limit}}" data-path="draft.slots[{{i}}].limit" bindinput="input" placeholder="名额" type="number"/><button size="mini" data-key="slots" bindtap="row" data-i="{{i}}">移除</button></view><button size="mini" data-key="slots" bindtap="row" >添加场次</button></view>
+  <block wx:if="{{draft.kind==='form'||draft.kind==='signup'||draft.kind==='receipt'}}">
+  <view class="inset" wx:for="{{draft.fields}}" wx:for-index="i" wx:key="id"><input value="{{item.label}}" data-path="draft.fields[{{i}}].label" bindinput="input" placeholder="问题"/><picker range="{{fields}}" range-key="label" data-options="fields" data-path="draft.fields[{{i}}].type" bindchange="input">题型 {{item.type}} ▾</picker><view wx:if="{{item.type==='choice'}}"><input value="{{item.choices}}" data-path="draft.fields[{{i}}].choices" bindinput="input" placeholder="选项用 | 分隔"/></view><switch checked="{{item.required}}" data-path="draft.fields[{{i}}].required" bindchange="input"/>必填<button size="mini" data-key="fields" bindtap="row" data-i="{{i}}">移除</button></view><button size="mini" data-key="fields" bindtap="row" >添加问题</button>
+  </block>
+ </block>
+ <view wx:if="{{op==='grant'}}">按座号添加成员，保存后权限跟随该成员
+ <view class="inset" wx:for="{{draft.grants}}" wx:for-index="i" wx:key="seat"><input value="{{item.seat}}" data-path="draft.grants[{{i}}].seat" bindinput="input" placeholder="座号" type="number"/><label wx:for="{{rights}}" wx:for-item="r" wx:key="key"><switch checked="{{item.rights[index]}}" data-path="draft.grants[{{i}}].rights[{{index}}]" bindchange="input"/>{{r.label}}</label><button size="mini" data-key="grants" bindtap="row" data-i="{{i}}">移除</button></view><button size="mini" data-key="grants" bindtap="row" >添加成员</button></view>
+ <block wx:if="{{op==='correct'}}"><picker range="{{modes}}" range-key="label" data-options="modes" data-path="draft.mode" bindchange="input">要求 {{draft.mode}} ▾</picker><view wx:if="{{draft.mode==='targeted'}}"><input value="{{draft.target}}" data-path="draft.target" bindinput="input" placeholder="例如 committee 或 seats:1,2"/></view></block>
+ <radio-group wx:if="{{op==='relink'}}" data-path="draft.target" bindchange="input"><label wx:for="{{notices}}" wx:key="id"><radio value="{{item.id}}"/>{{item.title}}</label></radio-group>
+ <view class="line"><button size="mini" data-cmd="save" bindtap="tap" >保存</button></view>
+</view>
+</view>

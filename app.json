@@ -23,6 +23,7 @@
     "pages/drawrec/drawrec"
   ],
   "subPackages": [
+    { "root": "pages/ntv2", "pages": ["panel"] },
     { "root": "pages/chsi", "name": "chsi", "pages": ["chsi"] },
     { "root": "pages/drawhub", "name": "drawhub", "pages": ["hub"] },
     {

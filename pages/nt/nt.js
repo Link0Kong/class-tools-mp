@@ -494,6 +494,10 @@ function openFileDoc(opts) {
 }
 
 Page(shareflow.install({
+  goActivities(e) {
+    const gid = String(e.currentTarget.dataset.gid || '').split('@occ:')[0];
+    wx.navigateTo({ url: '/pages/ntv2/panel?gid=' + encodeURIComponent(gid) });
+  },
   data: {
     state: 'loading',
     errorText: '',

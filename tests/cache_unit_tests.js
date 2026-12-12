@@ -38,7 +38,10 @@ function createCtx() {
     setStorageSync(k, v) { mem[k] = v; },
     removeStorageSync(k) { delete mem[k]; },
     getStorageInfoSync() { return { keys: Object.keys(mem), currentSize: 0, limitSize: 10240 }; },
-    request(o) { reqLog.push(o); reqImpl(o); },
+    request(o) {
+      // 这些用例模拟仅支持旧版通知的服务器。
+      if (/rpc\/notice_v2_(rows|signature|patch)/.test(o.url)) return o.success({statusCode:404,data:{}});
+      reqLog.push(o); reqImpl(o); },
     showToast() {}, showModal() {}, showLoading() {}, hideLoading() {}
   };
   function fresh() {

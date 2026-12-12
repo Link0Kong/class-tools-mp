@@ -27,7 +27,10 @@ global.wx = {
   getStorageSync(k) { return mem[k] === undefined ? '' : mem[k]; },
   setStorageSync(k, v) { mem[k] = v; },
   removeStorageSync(k) { delete mem[k]; },
-  request(o) { reqLog.push(o); reqImpl(o); },
+  request(o) {
+      // 这些用例模拟仅支持旧版通知的服务器。
+      if (/rpc\/notice_v2_(rows|signature|patch)/.test(o.url)) return o.success({statusCode:404,data:{}});
+      reqLog.push(o); reqImpl(o); },
   showToast(o) { toastLog.push(o && o.title); },
   showModal(o) { modalLog.push(o && o.title); if (o && o.success) o.success({ confirm: true, cancel: false }); },
   showLoading() {}, hideLoading() {},

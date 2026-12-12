@@ -199,7 +199,20 @@ function ntApplyRows(rows) {
   _ntMem = { sid: currentSid(), at: at, g: autos, sig: sig };
   return { autos: autos, normal: normal, sig: sig };
 }
-function ntMetaFetch() {
+const modelV2 = require('./notice-model-v2');
+function preferV2(id, legacy, signature) {
+  const rpc = signature ? 'rpc/notice_v2_signature' : 'rpc/notice_v2_rows';
+  return request('POST', CONFIG.restBase + rpc, signature ? {} : { p_id: id }, headers(false), false, { timeout: 20000 })
+    .then(rows => {
+      if (!Array.isArray(rows)) throw Error('notice-v2-response');
+      return signature ? rows : rows.map(modelV2.project);
+    }).catch(error => {
+      if (/^http40[45]$/.test(error.message)) return legacy();
+      throw error;
+    });
+}
+function ntMetaFetch() { return preferV2(null, ntMetaLegacy); }
+function ntMetaLegacy() {
   const rpc = CONFIG.rpc && CONFIG.rpc.noticesMeta;
   if (!rpc) return Promise.reject(new Error('nt-meta-disabled'));
   return request('POST', CONFIG.restBase + rpc, {}, headers(false), false, { timeout: 20000, retry: true })
@@ -223,7 +236,7 @@ function ntFullFetch() {
 }
 // 轻量签名查询（~2KB，同样带 X-Class-Token，复用统一 request 通道）
 function ntLiteFetch() {
-  return request('GET', CONFIG.restBase + CONFIG.tables.notices + '?' + NT_LITE_Q, undefined, headers(false))
+  return preferV2(null, () => request('GET', CONFIG.restBase + CONFIG.tables.notices + '?' + NT_LITE_Q, undefined, headers(false)), true)
     .then(function (rows) { return ntSigOf(Array.isArray(rows) ? rows : []); });
 }
 // 校验一次通知表（单飞去重）：无缓存 → 整表；有缓存 → 签名比对，变了才整表
@@ -335,9 +348,15 @@ function ntAdminPatch(gid, patch) {
   const body = Object.assign({}, patch || {});
   body.edited_at = Date.now();
   body.edited_by = currentSid();
-  return request('PATCH',
-    CONFIG.restBase + CONFIG.tables.notices + '?id=eq.' + encodeURIComponent(ntAdminRowId(gidS)),
-    body, headers(false))
+  return request('POST', CONFIG.restBase + 'rpc/notice_v2_patch', {p_id:ntAdminRowId(gidS),patch:body},headers(false))
+    .then(rows => {
+      if (!Array.isArray(rows) || rows.length !== 1) throw Error('notice-changed');
+      body.edited_at=rows[0].edited_at;
+    }).catch(error => {
+      if (!/^http40[45]$/.test(error.message)) throw error;
+      return request('PATCH', CONFIG.restBase + CONFIG.tables.notices + '?id=eq.' + encodeURIComponent(ntAdminRowId(gidS)),
+        body, headers(false));
+    })
     .then(function () {
       // 本地内存热缓存同步打补丁：本次会话内其他页面立即看到效果（磁盘缓存由下一次签名校验重建）
       try {
@@ -380,9 +399,9 @@ function ntPatchCachedGroup(g) {
 function ntGroupFull(gid) {
   const gidS = String(gid == null ? '' : gid);
   if (!gidS || !isEnabled()) return Promise.resolve(null);
-  return request('GET',
+  return preferV2(ntAdminRowId(gidS), () => request('GET',
     CONFIG.restBase + CONFIG.tables.notices + '?select=*&id=eq.' + encodeURIComponent(ntAdminRowId(gidS)),
-    undefined, headers(false), false, { timeout: 20000 })
+    undefined, headers(false), false, { timeout: 20000 }))
     .then(function (list) {
       const r = Array.isArray(list) ? list[0] : null;
       if (!r || !isAutoNoticeRow(r)) return null;
