@@ -5,18 +5,18 @@
 
 /* ===================== M3 TOKENS · LIGHT (BEGIN) ===================== */
 page {
-  /* —— 色彩角色（种子色 #5E8F87 = 站点主色）—— */
-  --md-primary: #5E8F87;
+  /* 浅色强调色同时用于浅底文字和白字按钮。 */
+  --md-primary: #285F55;
   --md-on-primary: #FFFFFF;
   --md-primary-container: #D9EAE3;
   --md-on-primary-container: #173B34;
 
-  --md-secondary: #7D9EBB;
+  --md-secondary: #395774;
   --md-on-secondary: #FFFFFF;
   --md-secondary-container: #DCE8F2;
   --md-on-secondary-container: #1C3142;
 
-  --md-tertiary: #C6A475;
+  --md-tertiary: #714F24;
   --md-on-tertiary: #FFFFFF;
   --md-tertiary-container: #F3E7D3;
   --md-on-tertiary-container: #3D2B12;
@@ -29,11 +29,11 @@ page {
   --md-surface-container-highest: #E0D9C9;
 
   --md-on-surface: #303A35;
-  --md-on-surface-variant: #5C6860;
-  --md-outline: #8B948B;
+  --md-on-surface-variant: #4E5B52;
+  --md-outline: #64736B;
   --md-outline-variant: #E7DED0;
 
-  --md-error: #B87870;
+  --md-error: #903D36;
   --md-error-container: #F7E3DF;
   --md-on-error-container: #3E1713;
   --md-on-error: #FFFFFF;
@@ -268,12 +268,12 @@ page {
 .m3-li--card { background: var(--md-surface-container-low); margin-bottom: var(--md-gap-card); }
 .m3-li__lead {
   width: 80rpx; height: 80rpx; border-radius: var(--md-shape-full);
-  background: #7D9EBB; color: #FFFFFF;
+  background: var(--md-secondary); color: #FFFFFF;
   display: flex; align-items: center; justify-content: center;
   font-size: 36rpx; margin-right: var(--md-gap-elem); flex: none;
 }
-.m3-li__lead--primary   { background: #5E8F87; color: #FFFFFF; }
-.m3-li__lead--tertiary  { background: #C6A475; color: #FFFFFF; }
+.m3-li__lead--primary   { background: var(--md-primary); color: #FFFFFF; }
+.m3-li__lead--tertiary  { background: var(--md-tertiary); color: #FFFFFF; }
 .m3-li__body { flex: 1; min-width: 0; }
 .m3-li__title { font-size: 34rpx; font-weight: 500; color: var(--md-on-surface); }
 .m3-li__sub   { font-size: 28rpx; color: var(--md-on-surface-variant); margin-top: var(--md-gap-text); }
@@ -427,8 +427,8 @@ page {
   background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.10) 50%, rgba(255,255,255,0) 100%);
 }
 
-/* 输入框 placeholder：仅暗色覆盖（浅色保持系统默认，不改原观感） */
-.theme-dark .ph { color: var(--md-on-surface-variant); }
+/* 输入提示与页面说明使用相同的次级文字色。 */
+.ph { color: var(--md-on-surface-variant); }
 
 /* 使用说明 mint hero（2026-11-15 深色 hero 中性化）：与抽签记录/体测 hero 同口径，
    深色下大面积品牌绿改中性面板，绿色只留图标/装饰小面积；浅色不变。 */

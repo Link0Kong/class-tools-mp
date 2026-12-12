@@ -103,7 +103,7 @@
   font-size: 23rpx; font-weight: 700; color: var(--md-on-surface-variant);
   background: var(--md-surface-container-high);
 }
-.pw-range--on { background: var(--md-primary); color: #FFFFFF; }
+.pw-range--on { background: var(--md-primary); color: var(--md-on-primary); }
 .pw-trend { margin-top: 16rpx; max-width: 100%; overflow: hidden; }
 /* v4：绘图区可横滑 + 固定 y 轴 + 固定 x 轴覆盖层 */
 .pw-trend-body { position: relative; display: flex; flex-direction: row; align-items: stretch; width: 100%; max-width: 100%; overflow: hidden; }
@@ -230,7 +230,7 @@
   font-size: 27rpx; font-weight: 700; color: var(--md-on-surface);
   background: var(--md-surface-container-high);
 }
-.pw-lowsel-opt--on { background: var(--md-primary); color: #FFFFFF; }
+.pw-lowsel-opt--on { background: var(--md-primary); color: var(--md-on-primary); }
 .pw-lowsel-tip { margin-top: 12rpx; font-size: 19rpx; color: var(--md-on-surface-variant); }
 .pw-foot { margin-top: 16rpx; font-size: 20rpx; line-height: 1.55; color: var(--md-on-surface-variant); text-align: center; }
 
@@ -266,7 +266,7 @@
   font-size: 26rpx; font-weight: 600; color: var(--md-on-surface-variant);
   background: var(--md-surface-container-high);
 }
-.pw-bld--on { background: var(--md-primary); color: #FFFFFF; }
+.pw-bld--on { background: var(--md-primary); color: var(--md-on-primary); }
 .pw-rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16rpx; padding-bottom: 8rpx; }
 .pw-room-btn {
   width: auto; min-width: 0; min-height: 88rpx; border-radius: var(--md-shape-lg);

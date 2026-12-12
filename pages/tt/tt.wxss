@@ -10,15 +10,15 @@
 
   --tt-title-2: #2F3F3B;
 
-  --tt-text-2: #68766F;
+  --tt-text-2: var(--md-on-surface-variant);
   --tt-text-3: #5C6B66;
-  --tt-text-4: #6D7C75;
-  --tt-dim: #93A09A;
-  --tt-dim-2: #9AA7A1;
-  --tt-dim-3: #8A968F;
-  --tt-dim-4: #93A29B;
-  --tt-faint: #A2ACA6;
-  --tt-accent: #4C7A6B;
+  --tt-text-4: var(--md-on-surface-variant);
+  --tt-dim: var(--md-on-surface-variant);
+  --tt-dim-2: var(--md-on-surface-variant);
+  --tt-dim-3: var(--md-on-surface-variant);
+  --tt-dim-4: var(--md-on-surface-variant);
+  --tt-faint: var(--md-on-surface-variant);
+  --tt-accent: var(--md-primary);
   --tt-accent-strong: #2F5B4C;
   --tt-seg-bg: #EFF2EC;
   --tt-seg-on-bg: #FFFFFF;
@@ -50,15 +50,15 @@
 
     --tt-title-2: #EDE8DC;
 
-    --tt-text-2: #C8C2B5;
+    --tt-text-2: var(--md-on-surface-variant);
     --tt-text-3: #C8C2B5;
-    --tt-text-4: #C8C2B5;
-    --tt-dim: #A9A69B;
-    --tt-dim-2: #A09D93;
-    --tt-dim-3: #B0AC9F;
-    --tt-dim-4: #A09D93;
-    --tt-faint: #8F958A;
-    --tt-accent: #9BC9BB;
+    --tt-text-4: var(--md-on-surface-variant);
+    --tt-dim: var(--md-on-surface-variant);
+    --tt-dim-2: var(--md-on-surface-variant);
+    --tt-dim-3: var(--md-on-surface-variant);
+    --tt-dim-4: var(--md-on-surface-variant);
+    --tt-faint: var(--md-on-surface-variant);
+    --tt-accent: var(--md-primary);
     --tt-accent-strong: #D9EAE3;
     --tt-seg-bg: #2A2F27;
     --tt-seg-on-bg: #3A4038;
@@ -166,8 +166,8 @@
 }
 .crs.cont { border-radius: 0; padding: 0; margin-bottom: 0; box-shadow: none; min-height: 100%; height: 100%; }
 .cname { display: block; font-size: 23rpx; font-weight: 700; line-height: 1.28; word-break: break-all; }
-.croom { display: block; font-size: 19rpx; opacity: .78; margin-top: 4rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cspan { display: block; font-size: 18rpx; opacity: .72; margin-top: 3rpx; }
+.croom { display: block; font-size: 19rpx; margin-top: 4rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cspan { display: block; font-size: 18rpx; margin-top: 3rpx; }
 
 /* —— 日视图 —— */
 .ttday { display: flex; flex-direction: row; gap: 10rpx; margin-top: 20rpx; }
@@ -288,7 +288,7 @@
 .ttl-err { margin-top: 14rpx; font-size: 22rpx; line-height: 1.5; color: var(--md-error); }
 .ttl-btns { display: flex; flex-direction: row; gap: 16rpx; margin-top: 24rpx; }
 .ttl-btns .tbtn { flex: 1; height: 76rpx; border-radius: 24rpx; font-size: 27rpx; font-weight: 700; }
-.tbtn--login-main { background: var(--tt-accent); color: #FFFFFF; border-color: var(--tt-accent); }
+.tbtn--login-main { background: var(--tt-accent); color: var(--md-on-primary); border-color: var(--tt-accent); }
 .tbtn--dis { opacity: .55; pointer-events: none; }
 .tbtn--clear { color: var(--md-error); border-color: var(--md-error); }
 

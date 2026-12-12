@@ -155,10 +155,44 @@ module.exports.run = async function (test) {
     });
   });
 
+  await test('外观配色在两套容器、按钮和导航栏上保持可读', function () {
+    const ap = R('utils/appearance.js');
+    const tokens = JSON.parse(src('theme.json'));
+    function lum(hex) {
+      const rgb = hex.slice(1).match(/../g).map(function (v) {
+        const s = parseInt(v, 16) / 255;
+        return s <= .04045 ? s / 12.92 : Math.pow((s + .055) / 1.055, 2.4);
+      });
+      return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+    }
+    function check(a, b) {
+      const x = lum(a), y = lum(b);
+      assert.ok((Math.max(x, y) + .05) / (Math.min(x, y) + .05) >= 4.5, a + ' / ' + b);
+    }
+    ['light', 'dark'].forEach(function (mode) {
+      const t = mode === 'light' ? ap.LIGHT : ap.DARK;
+      const nav = tokens[mode];
+      check('#ffffff', nav.navBgColor);
+      check(nav.tabColor, nav.tabBgColor);
+      check(nav.tabSelectedColor, nav.tabBgColor);
+      ['primary', 'secondary', 'tertiary', 'error'].forEach(function (role) {
+        check(t['md-' + role], t['md-on-' + role]);
+        check(t['md-' + role], t['md-surface']);
+        check(t['md-' + role + '-container'], t['md-on-' + role + '-container']);
+      });
+      ['md-surface', 'md-surface-container-highest'].forEach(function (surface) {
+        check(t['md-on-surface-variant'], t[surface]);
+        check(t['md-on-surface'], t[surface]);
+      });
+    });
+  });
+
   await test('外观 D：applyChrome 同步导航栏/窗口/tabBar（含 API 缺失容错）', function () {
     purge();
     const mem = Object.create(null);
+    const items = [];
     const wxLite = {
+      setTabBarItem(o) { items.push(o); },
       getStorageSync(k) { return mem[k] === undefined ? '' : mem[k]; },
       setStorageSync(k, v) { mem[k] = v; },
       removeStorageSync(k) { delete mem[k]; },
@@ -174,11 +208,11 @@ module.exports.run = async function (test) {
     assert.strictEqual(C.log.nav.length, 1);
     assert.deepStrictEqual(
       { front: C.log.nav[0].frontColor, bg: C.log.nav[0].backgroundColor },
-      { front: '#ffffff', bg: '#5E8F87' }, '浅色导航栏 = theme.json light');
+      { front: '#ffffff', bg: '#285F55' }, '浅色导航栏 = theme.json light');
     assert.strictEqual(C.log.bg[0].backgroundColor, '#F4F0E6');
     assert.strictEqual(C.log.bgText[0].textStyle, 'dark');
     assert.strictEqual(C.log.tab[0].backgroundColor, '#FFFCF6');
-    assert.strictEqual(C.log.tab[0].color, '#8B948B');
+    assert.strictEqual(C.log.tab[0].color, '#64736B');
     ap.setMode('dark');
     ap.applyChrome();
     assert.strictEqual(C.log.nav[1].backgroundColor, '#1B1E1A');
@@ -186,6 +220,14 @@ module.exports.run = async function (test) {
     assert.strictEqual(C.log.bgText[1].textStyle, 'light');
     assert.strictEqual(C.log.tab[1].backgroundColor, '#22261F');
     assert.strictEqual(C.log.tab[1].selectedColor, '#9BC9BB');
+    const icons = JSON.parse(src('theme.json'));
+    assert.strictEqual(items.length, 6);
+    items.forEach(function (item, i) {
+      const native = icons[i < 3 ? 'light' : 'dark'];
+      const key = 'tab' + ['Work', 'Tools', 'Me'][item.index] + 'Icon';
+      assert.strictEqual(item.iconPath, native[key]);
+      assert.strictEqual(item.selectedIconPath, native[key + 'On']);
+    });
     // API 全缺：不抛错（旧基础库/测试环境）
     purge();
     global.wx = { getStorageSync() { return ''; }, setStorageSync() {}, removeStorageSync() {} };
@@ -267,12 +309,17 @@ module.exports.run = async function (test) {
     setDataLog.length = 0;
     assert.ok(C.log.themeHandlers.length >= 1, '注册 wx.onThemeChange');
     ap.setMode('dark');
+    C.log.nav.length = 0;
     C.fireTheme('light');
+    assert.strictEqual(C.log.nav[0].backgroundColor, ap.CHROME.dark.navBg);
     assert.strictEqual(setDataLog.length, 0, '显式深色不受系统变化影响');
     ap.setMode('system');
     C.fireTheme('light');
     assert.ok(setDataLog.length >= 1, '跟随系统时系统变化刷新页面');
     assert.strictEqual(setDataLog[0].themeStyle, '', '跟随系统 pageStyle 为空');
+    C.log.themeHandlers[0]({ theme: 'dark' }); // getAppBaseInfo 尚未更新
+    assert.strictEqual(fakePage.data.themeClass, 'theme-dark');
+    assert.strictEqual(C.log.nav[C.log.nav.length - 1].backgroundColor, ap.CHROME.dark.navBg);
     // 清理全局
     delete global.Page;
     delete global.getCurrentPages;
@@ -316,8 +363,8 @@ module.exports.run = async function (test) {
     ap.setMode('light');
     C.setSystem('dark');
     assert.strictEqual(util.theme(), 'light', '显式浅色 → theme()=light');
-    assert.strictEqual(util.nativeTheme().primary, '#5E8F87');
-    assert.strictEqual(util.nativeTheme().track, '#E6E9E8');
+    assert.strictEqual(util.nativeTheme().primary, '#285F55');
+    assert.strictEqual(util.nativeTheme().track, '#E0D9C9');
     ap.setMode('system');
     assert.strictEqual(util.theme(), 'dark', '跟随系统=dark');
   });

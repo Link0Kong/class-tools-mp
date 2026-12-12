@@ -162,10 +162,11 @@ function theme() {
 // 原生控件（slider / switch）配色：与 M3 token 的 primary、surface-container-highest 对齐
 function nativeTheme() {
   const dark = theme() === 'dark';
+  const palette = dark ? appearance.DARK : appearance.LIGHT;
   return {
     dark: dark,
-    primary: dark ? '#9BC9BB' : '#5E8F87',
-    track: dark ? '#3E443B' : '#E6E9E8'
+    primary: palette['md-primary'],
+    track: palette['md-surface-container-highest']
   };
 }
 

@@ -1,13 +1,13 @@
 {
   "light": {
-    "navBgColor": "#5E8F87",
+    "navBgColor": "#285F55",
     "navTextStyle": "white",
     "bgColor": "#F4F0E6",
     "bgTextStyle": "dark",
     "bgColorTop": "#F4F0E6",
     "bgColorBottom": "#F4F0E6",
-    "tabColor": "#8B948B",
-    "tabSelectedColor": "#5E8F87",
+    "tabColor": "#64736B",
+    "tabSelectedColor": "#285F55",
     "tabBgColor": "#FFFCF6",
     "tabBorderStyle": "black",
     "tabWorkIcon": "images/tab-work.png",

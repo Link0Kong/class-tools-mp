@@ -31,15 +31,15 @@ const MODE_KEYS = MODES.map(function (m) { return m.k; });
 // 与 app.wxss「M3 TOKENS · LIGHT / DARK」逐项一致（单测 appearance_unit_tests.js 会解析 app.wxss 校验，
 // 改色必须两边同改；形状/间距/动效不随主题变，不在此列）。
 const LIGHT = {
-  'md-primary': '#5E8F87',
+  'md-primary': '#285F55',
   'md-on-primary': '#FFFFFF',
   'md-primary-container': '#D9EAE3',
   'md-on-primary-container': '#173B34',
-  'md-secondary': '#7D9EBB',
+  'md-secondary': '#395774',
   'md-on-secondary': '#FFFFFF',
   'md-secondary-container': '#DCE8F2',
   'md-on-secondary-container': '#1C3142',
-  'md-tertiary': '#C6A475',
+  'md-tertiary': '#714F24',
   'md-on-tertiary': '#FFFFFF',
   'md-tertiary-container': '#F3E7D3',
   'md-on-tertiary-container': '#3D2B12',
@@ -50,10 +50,10 @@ const LIGHT = {
   'md-surface-container-high': '#E8E1D2',
   'md-surface-container-highest': '#E0D9C9',
   'md-on-surface': '#303A35',
-  'md-on-surface-variant': '#5C6860',
-  'md-outline': '#8B948B',
+  'md-on-surface-variant': '#4E5B52',
+  'md-outline': '#64736B',
   'md-outline-variant': '#E7DED0',
-  'md-error': '#B87870',
+  'md-error': '#903D36',
   'md-error-container': '#F7E3DF',
   'md-on-error-container': '#3E1713',
   'md-on-error': '#FFFFFF',
@@ -99,9 +99,9 @@ const TOKENS = Object.keys(LIGHT);
 // 原生外壳配色 = theme.json 的 light / dark 两套（运行时手动切换时必须用 API 覆盖，theme.json 只跟系统）
 const CHROME = {
   light: {
-    navBg: '#5E8F87', navFront: '#ffffff',
+    navBg: '#285F55', navFront: '#ffffff',
     windowBg: '#F4F0E6', bgText: 'dark',
-    tabColor: '#8B948B', tabSelected: '#5E8F87', tabBg: '#FFFCF6', tabBorder: 'black'
+    tabColor: '#64736B', tabSelected: '#285F55', tabBg: '#FFFCF6', tabBorder: 'black'
   },
   dark: {
     navBg: '#1B1E1A', navFront: '#ffffff',
@@ -164,9 +164,9 @@ function styleOf(dark) {
 // 一次性算出「模式 / 实际主题 / 内联样式 / 暗色类」：
 // 以前 pageStyle() + themeClass() + applyChrome() 各自重复 getStorageSync/getAppBaseInfo，
 // 每个页面每次 onShow 要 6–7 次同步桥调用；现在每次 onShow 只读一次 storage。
-function stateOf() {
+function stateOf(system) {
   const mode = getMode();
-  const theme = mode === 'system' ? systemTheme() : mode;
+  const theme = mode === 'system' ? (system || systemTheme()) : mode;
   return {
     mode: mode,
     theme: theme,
@@ -188,6 +188,20 @@ function themeClass() {
 // tabBar 页（只有这三个页面能成功调用 wx.setTabBarStyle；非 tab 页调用会 fail 并多一次桥调用）
 const TAB_ROUTES = { 'pages/index/index': 1, 'pages/all/all': 1, 'pages/me/me': 1 };
 
+// 系统换色会重新解析 theme.json，包括手动选择外观时的原生图标。
+let chromeRevision = 0;
+function syncTabIcons(theme) {
+  if (!wx.setTabBarItem) return;
+  const suffix = theme === 'dark' ? '-dark.png' : '.png';
+  ['work', 'tools', 'me'].forEach(function (name, index) {
+    const base = 'images/tab-' + name;
+    wx.setTabBarItem({
+      index: index, iconPath: base + suffix, selectedIconPath: base + '-on' + suffix,
+      fail: function () { /* 非 tab 页返回后在 onShow 重试 */ }
+    });
+  });
+}
+
 // 同步原生外壳：导航栏 / 窗口底色 / 下拉背景 / tabBar
 // 同一页面实例 + 同一主题只应用一次（切 tab 回来不再重复 4 次桥调用）；新页面实例仍会应用，
 // 因为导航栏颜色是页面级的，不应用会退回 theme.json 的系统色。
@@ -195,9 +209,10 @@ function applyChrome(page, st) {
   st = st || stateOf();
   const route = page && page.route ? String(page.route) : '';
   const isTab = route ? !!TAB_ROUTES[route] : true;   // 无 page（主题切换）时按 tab 页全量应用
-  const sig = st.theme + '|' + (isTab ? 'tab' : 'page');
+  const sig = chromeRevision + '|' + st.theme + '|' + (isTab ? 'tab' : 'page');
   if (page && page.__zqChromeSig === sig) return;
   if (page) page.__zqChromeSig = sig;
+  else chromeRevision++; // 从当前页面直接切换偏好，其他已缓存页面下次显示时重新同步。
   const c = CHROME[st.theme === 'dark' ? 'dark' : 'light'];
   try {
     if (wx.setNavigationBarColor) {
@@ -230,13 +245,14 @@ function applyChrome(page, st) {
       });
     }
   } catch (e) { /* ignore */ }
+  try { if (isTab) syncTabIcons(st.theme); } catch (e) { /* 旧基础库 */ }
 }
 
 // 刷新所有现存页面的 themeStyle / themeClass（当前页立即生效，后台页切回时也用最新值）
-function notifyPages() {
+function notifyPages(st) {
   let pages = [];
   try { pages = getCurrentPages() || []; } catch (e) { pages = []; }
-  const st = stateOf();
+  st = st || stateOf();
   pages.forEach(function (p) {
     try {
       if (!p || typeof p.setData !== 'function') return;
@@ -268,15 +284,16 @@ function syncPage(page) {
 }
 
 let _watching = false;
-// 监听系统主题变化：只有「跟随系统」需要刷新（显式浅/深不受系统影响）
+// 前台优先使用事件值。显式主题只恢复可能被系统重置的原生栏。
 function watchSystemTheme() {
   if (_watching) return;
   try {
     if (!wx.onThemeChange) return;
-    wx.onThemeChange(function () {
-      try { if (getMode() !== 'system') return; } catch (e) { return; }
-      applyChrome();
-      notifyPages();
+    wx.onThemeChange(function (event) {
+      const theme = event && event.theme;
+      const st = stateOf(theme === 'light' || theme === 'dark' ? theme : undefined);
+      applyChrome(null, st);
+      if (st.mode === 'system') notifyPages(st);
     });
     _watching = true;
   } catch (e) { /* ignore */ }
