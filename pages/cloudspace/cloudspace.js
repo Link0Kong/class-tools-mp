@@ -15,6 +15,7 @@ const cloudspace = require('../../utils/cloudspace.js');
 const share = require('../../utils/share.js');
 const util = require('../../utils/util.js');
 
+const transfers = require('../../utils/file-queue.js');
 const POLL_MS = 5000;
 
 Page({
@@ -26,7 +27,7 @@ Page({
     count: 0,
     bytesText: '0 B',
     expired: 0,
-    uploading: 0,
+    managing: false,
     converting: {}
   },
 
@@ -65,12 +66,12 @@ Page({
     if (!identity.ensure()) return;
     this._dead = false;
     if (!this._sessionId) this.boot();
-    else this.refresh(true);
+    else { this.observeQueue(); this.refresh(true); }
     this.startPoll();
   },
 
   onHide: function () { this._visible = false; this.stopPoll(); },
-  onUnload: function () { this._dead = true; this._visible = false; this.stopPoll(); },
+  onUnload: function () { if (this._queue && this._queue.notify === this._listener) this._queue.notify = null; this._dead = true; this._visible = false; this.stopPoll(); },
   onPullDownRefresh: function () {
     var that = this;
     this.refresh(true).then(function () { try { wx.stopPullDownRefresh(); } catch (e) {} });
@@ -93,11 +94,13 @@ Page({
   // ---------------------------------------------------------------- 云空间连接
   resetSession: function () {
     this.stopPoll();
+    transfers.reset(this._queue);
+    this._queue = null;
     this._sessionId = '';
     this._since = 0;
     this._refreshIng = false;
     this._refreshAgain = false;
-    this.setData({ files: [], ups: [], count: 0, bytesText: '0 B', expired: 0, converting: {} });
+    this.setData({ managing: false, files: [], ups: [], count: 0, bytesText: '0 B', expired: 0, converting: {} });
   },
 
   boot: function () {
@@ -125,6 +128,7 @@ Page({
       if (!sess || that._dead || identity.sid() !== account) return;
       that._sessionId = String(sess.id || '');
       that._since = 0;
+      that.observeQueue();
       that.startPoll();
       that.refresh(true);
     });
@@ -156,6 +160,7 @@ Page({
       if (r.session) that._sessionId = String(r.session.id || that._sessionId);
       that._pollFail = 0;
       /* v2.5：文件列表以服务端 files（会话状态）为准；事件只用来触发「收到新文件」刷新提示 */
+      transfers.reconcile(that._queue, r.files || []);
       var view = cloudspace.respView(r, Date.now());
       var opened = that._opened || {};
       view.files = view.files.map(function (f) {
@@ -222,7 +227,6 @@ Page({
 
   // ---------------------------------------------------------------- 上传
   chooseFiles: function () {
-    var that = this;
     if (!this._sessionId) {
       util.toast('云空间连接中，请稍后再选');
       return;
@@ -231,93 +235,34 @@ Page({
       util.toast('当前微信版本不支持选择文件');
       return;
     }
+    const queue = this._queue;
     wx.chooseMessageFile({
       count: 9,
       type: 'all',
       success: function (res) {
         var list = (res && res.tempFiles) || [];
-        list.forEach(function (f) { that.uploadOne(f); });
+        transfers.add(queue, list);
       },
       fail: function () { /* 用户取消 */ }
     });
   },
 
-  uploadOne: function (file) {
-    var that = this;
-    var name = cloudspace.safeName(file && file.name);
-    var size = Number(file && file.size) || 0;
-    var path = String((file && file.path) || '');
-    if (!size || !path) { util.toast('文件读取失败'); return; }
-    var plan = cloudspace.chunkPlan(size);
-    var item = {
-      id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      name: name, size: size, sizeText: cloudspace.fmtSize(size),
-      pct: 0, sent: 0, state: 'init', stateText: '准备上传…'
+  observeQueue: function () {
+    this._listener = (ups, refresh) => {
+      if (this._dead || !this._visible) return;
+      this.setData({ ups });
+      if (refresh) this.refresh(true);
     };
-    this.pushUp(item);
-    cloudspace.initUpload(this._sessionId, name, size, file.type || 'application/octet-stream', plan.totalChunks).then(function (r) {
-      if (!r || !r.ok) { that.updateUp(item.id, { state: 'err', stateText: (r && r.reason) || '初始化失败' }); return; }
-      var uploadId = String(r.uploadId || '');
-      var cs = Number(r.chunkSize) || cloudspace.CHUNK;
-      var seq = Promise.resolve(true);
-      plan.chunks.forEach(function (c) {
-        seq = seq.then(function () {
-          if (!uploadId) return false;
-          that.updateUp(item.id, { state: 'up', stateText: '上传中…', pct: Math.min(99, Math.round((c.start / size) * 100)) });
-          return that.readChunk(path, c.start, c.size, cs).then(function (buf) {
-            return cloudspace.chunkUpload(uploadId, c.index, buf);
-          }).then(function (rr) {
-            if (!rr || !rr.ok) throw new Error((rr && rr.reason) || '分片上传失败');
-            var pct = Math.min(99, Math.round((c.end / size) * 100));
-            that.updateUp(item.id, { sent: c.end, pct: pct, stateText: '上传中…' });
-            return true;
-          });
-        });
-      });
-      seq.then(function () {
-        return cloudspace.finishUpload(that._sessionId, uploadId);
-      }).then(function (rr) {
-        if (!rr || !rr.ok) throw new Error((rr && rr.reason) || '完成上传失败');
-        that.updateUp(item.id, { state: 'done', stateText: '已上传', pct: 100, sent: size });
-        util.toast('已上传：' + name);
-        that.refresh(true);
-      }).catch(function (e) {
-        that.updateUp(item.id, { state: 'err', stateText: (e && e.message) || '上传失败' });
-      });
-    }).catch(function () {
-      that.updateUp(item.id, { state: 'err', stateText: '网络不可用' });
-    });
+    this._queue = transfers.attach(this._account, this._sessionId, this._listener);
   },
-
-  // 逐片读取：position/length（不把整个大文件读进内存）
-  readChunk: function (path, start, len, cs) {
-    return new Promise(function (resolve, reject) {
-      try {
-        wx.getFileSystemManager().readFile({
-          filePath: path,
-          position: start,
-          length: len,
-          success: function (r) { resolve(r.data); },
-          fail: function () { reject(new Error('读取文件失败')); }
-        });
-      } catch (e) { reject(new Error('读取文件失败')); }
-    });
-  },
-
-  pushUp: function (item) {
-    var ups = this.data.ups.concat([item]);
-    this.setData({ ups: ups, uploading: ups.length });
-  },
-  updateUp: function (id, patch) {
-    var ups = this.data.ups.map(function (u) {
-      if (u.id !== id) return u;
-      var n = {};
-      Object.keys(u).forEach(function (k) { n[k] = u[k]; });
-      Object.keys(patch || {}).forEach(function (k) { n[k] = patch[k]; });
-      return n;
-    });
-    var uploading = ups.filter(function (u) { return u.state === 'up' || u.state === 'init'; }).length;
-    this.setData({ ups: ups, uploading: uploading });
+  toggleSpace: function () { this.setData({ managing: !this.data.managing }); },
+  taskAction: function (e) {
+    const { id, state } = e.currentTarget.dataset;
+    const q = this._queue;
+    if (state === 'check') {
+      wx.showModal({ title: '重新上传？', content: '上次上传可能已成功，继续可能产生重复文件。',
+        success: r => { if (r.confirm) transfers.action(q, id, true); } });
+    } else transfers.action(q, id, state === 'err');
   },
 
   // ---------------------------------------------------------------- 下载 / 删除 / 清空
@@ -441,18 +386,22 @@ Page({
   clearSpace: function () {
     var that = this;
     if (!this._sessionId) return;
+    const session = this._sessionId, account = this._account;
     wx.showModal({
-      title: '清空云空间',
-      content: '将立即删除全部文件，且不可恢复。确定清空？',
+      title: '清空全部云端文件',
+      content: '同账号所有设备的中转文件和未完成的上传将被删除，且不可恢复。',
       success: function (r) {
         if (!r || !r.confirm) return;
-        cloudspace.closeSpace(that._sessionId).then(function (rr) {
+        if (that._sessionId !== session || identity.sid() !== account) return;
+        cloudspace.closeSpace(session).then(function (rr) {
+          if (that._sessionId !== session || identity.sid() !== account) return;
           if (!rr || rr.ok === false) {
             /* 删除失败：不假装已清空（以前无论如何都提示「已清空」，文件其实还在） */
             util.toast(cloudspace.failText(rr, '清空失败'));
             that.refresh(true);
             return;
           }
+          that.setData({ managing: false });
           that.resetSession();
           util.toast('云空间已清空');
           that.boot();

@@ -2,18 +2,14 @@
 <page-meta page-style="{{themeStyle}}"></page-meta>
 
 <view class="cs-page {{themeClass}}">
-  <view class="file-sections">
-    <text class="file-section-selected">个人文件</text>
-    <navigator class="file-section-link" url="/pages/ppt/ppt">班级课件</navigator>
-  </view>
   <view class="cs-head">
-    <view class="cs-head-l">
-      <view class="cs-title">个人文件</view>
-      <view class="cs-sub">同账号 · 跨设备 · 文件自上传起保留 3 天</view>
-    </view>
-    <view class="cs-refresh" hover-class="cs-hover" bindtap="onRefreshTap">刷新</view>
+    <view class="cs-head-l"><view class="cs-title">文件传输</view><view class="cs-sub">同账号互传 · 保留 3 天</view></view>
+    <navigator class="file-section-link" url="/pages/ppt/ppt">班级课件</navigator>
+    <view class="cs-refresh" aria-label="空间管理" bindtap="toggleSpace">•••</view>
   </view>
-
+  <view wx:if="{{managing}}" class="cs-overlay" bindtap="toggleSpace"></view>
+  <view wx:if="{{managing}}" class="cs-sheet">
+    <view class="cs-card-h">空间管理<view class="cs-card-c cs-refresh" bindtap="toggleSpace">关闭</view></view>
   <view class="cs-stats">
     <view class="cs-stat">
       <view class="cs-stat-n">{{count}}</view>
@@ -29,30 +25,35 @@
     </view>
   </view>
 
-  <view class="cs-actions">
-    <view class="cs-primary" hover-class="cs-hover" bindtap="chooseFiles">上传文件</view>
-    <view class="cs-ghost" hover-class="cs-hover" bindtap="clearSpace">清空空间</view>
+    <view class="cs-ghost cs-file-error" bindtap="clearSpace">清空全部云端文件</view>
   </view>
-
+  <view class="cs-actions">
+    <view class="cs-primary" hover-class="cs-hover" bindtap="chooseFiles">＋ 发送文件</view>
+  </view>
   <view wx:if="{{err}}" class="cs-tip" bindtap="retry">{{err}} · 点此重试</view>
 
   <view wx:if="{{ups.length}}" class="cs-card">
-    <view class="cs-card-h">上传进度<text class="cs-card-c">本次 {{ups.length}} 个</text></view>
+    <view class="cs-card-h">传输进度<text class="cs-card-c">本次 {{ups.length}} 个</text></view>
+    <scroll-view scroll-y style="height:{{ups.length > 2 ? 440 : ups.length * 220}}rpx;max-height:36vh">
     <view wx:for="{{ups}}" wx:key="id" class="cs-up">
       <view class="cs-up-top">
         <text class="cs-up-name">{{item.name}}</text>
         <text class="cs-up-pct">{{item.pct}}%</text>
       </view>
       <view class="cs-up-bar"><view class="cs-up-in" style="width:{{item.pct}}%"></view></view>
-      <view class="cs-up-foot">{{item.sizeText}} · {{item.stateText}}</view>
+      <view class="cs-up-foot"><text>{{item.sizeText}} · {{item.stateText}}</text>
+        <view wx:if="{{item.state === 'err' || item.state === 'check'}}" class="cs-del" data-id="{{item.id}}" data-state="dismiss" bindtap="taskAction">移除</view>
+        <view wx:if="{{!(item.state === 'done' || item.state === 'finish')}}" class="cs-dl" data-id="{{item.id}}" data-state="{{item.state}}" bindtap="taskAction">{{item.state === 'check' ? '重新上传' : item.state === 'err' ? '重试' : '取消'}}</view>
+      </view>
     </view>
+    </scroll-view>
   </view>
 
   <view class="cs-card">
-    <view class="cs-card-h">文件<text class="cs-card-c">{{loading ? '连接中…' : (count ? '共 ' + count + ' 个' : '')}}</text></view>
-    <view wx:if="{{!files.length}}" class="cs-empty">{{loading ? '正在连接云空间…' : '还没有文件，点上方「上传文件」'}}</view>
+    <view class="cs-card-h">最近文件<view class="cs-card-c cs-refresh" bindtap="onRefreshTap">刷新</view></view>
+    <view wx:if="{{!files.length}}" class="cs-empty">{{loading ? '正在连接云空间…' : '还没有文件，点上方「发送文件」'}}</view>
     <block wx:for="{{files}}" wx:key="id">
-      <view class="cs-file">
+      <view class="cs-file {{item.conversionAction ? 'cs-deck' : ''}}">
         <view class="cs-file-ico">{{item.ico}}</view>
         <view class="cs-file-main">
           <view class="cs-file-name">{{item.name}}</view>
@@ -64,8 +65,6 @@
           <block wx:if="{{item.conversionAction}}">
             <view class="cs-dl cs-ppt-action" hover-class="cs-hover" bindtap="conversionAction"
                   data-id="{{item.id}}">{{item.conversionAction}}</view>
-            <view class="cs-dl cs-ppt-more" hover-class="cs-hover" bindtap="conversionAction"
-                  aria-label="{{item.conversionAction}}" data-id="{{item.id}}" data-more="{{true}}">···</view>
           </block>
           <view class="cs-del" hover-class="cs-hover" bindtap="del" data-id="{{item.id}}">删除</view>
         </view>
@@ -74,5 +73,5 @@
     <view wx:if="{{expired}}" class="cs-expired">{{expired}} 个文件已过期（上传超过 72 小时，已自动删除）</view>
   </view>
 
-  <view class="cs-note">同账号的电脑 / 手机 / 大屏打开「文件传输」即可看到同一批文件；任意大小，自动分片上传。单个文件上传完成 72 小时后自动删除，也可单独删除或清空空间。正式版需在微信后台配置 request / downloadFile 合法域名（tool.furina.fun）。</view>
+  <view class="cs-note">上传完成后，同账号设备可在 72 小时内下载。</view>
 </view>

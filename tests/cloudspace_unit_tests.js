@@ -240,7 +240,7 @@ function run(outerTest) {
   T('B3a PPT 查询、提交和重试都沿用文件传输的身份与文件 ID', function () {
     mockRequest.log = [];
     cs.state('s', 7, true);
-    assert.ok(lastReq().url.endsWith('&since=7&ppt=1'));
+    assert.ok(lastReq().url.endsWith('&since=7&ppt=1&confirm=1'));
     cs.submitConversion('s', 'f');
     assert.ok(lastReq().url.endsWith('/ppt/f'));
     assert.deepStrictEqual(lastReq().data, { sessionId: 's' });

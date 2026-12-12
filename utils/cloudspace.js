@@ -106,7 +106,7 @@ function open() { return request('POST', '/open', {}); }
 // 事件表只保留最近 500 条，只按事件渲染会在「重新打开 / 换端 / 事件被截断」时看不到文件。
 function state(sessionId, since, withPpt) {
   return request('GET', '/state?sessionId=' + encodeURIComponent(String(sessionId)) +
-    '&all=1&since=' + Number(since || 0) + (withPpt ? '&ppt=1' : ''));
+    '&all=1&since=' + Number(since || 0) + (withPpt ? '&ppt=1&confirm=1' : ''));
 }
 function submitConversion(sessionId, fileId, retryAttempt) {
   const body = { sessionId: sessionId };
