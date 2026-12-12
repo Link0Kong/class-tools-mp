@@ -127,15 +127,59 @@ module.exports.run = async function (test) {
     const v = roster.listView('league', { members: MEMBERS, leagueLoaded: false });
     assert.strictEqual(v.rows.length, 0);
     assert.strictEqual(v.emptyText, '团员名单加载中…');
-    // 2026-11-19 用户反馈「团员名单在未打开时不显示数字」：未加载时也必须是数字（0），
-    // 页面用 countsLoading.league 画脉冲占位，加载完成后变真实人数。
-    assert.strictEqual(v.counts.leagueText, '0', '未加载时 tab 上仍显示数字 0（不再留空）');
-    assert.strictEqual(v.counts.league, 0);
+    assert.strictEqual(v.counts.leagueText, '…');
+    assert.strictEqual(v.counts.league, null);
     assert.strictEqual(v.counts.loading.league, true, '未加载时标记 loading（画脉冲占位）');
     assert.strictEqual(v.counts.loading.committee, false, '班委/全班本就来自班级名单，不占位');
     assert.strictEqual(v.counts.loading.all, false);
     assert.strictEqual(roster.listView('all', { members: MEMBERS, leagueLoaded: true }).counts.loading.league, false,
       '加载完成后取消占位');
+  });
+
+  await test('名单页进页预取团员，切换不重复，强制刷新区分失败和有效空名单', async function () {
+    purge();
+    const C = createCtx(); global.wx = C.wxMock;
+    const cloud = R('utils/cloud.js'), store = R('utils/store.js');
+    R('utils/identity.js').save({ sid: '3260799999', name: '测试账号', token: 'roster-test' });
+    cloud.configure({ enabled: true, restBase: 'https://rest.test/v1/rdb/rest/', publishableKey: 'pk-test' });
+    store.get().classMembers = MEMBERS;
+    store.get().classLeagueAt = Date.now(); // 旧版失败也会写入空缓存
+    let respond;
+    C.setReq(o => {
+      if (o.url.endsWith('/class_league')) respond = data => o.success({ statusCode: 200, data });
+      else o.success({ statusCode: 200, data: MEMBERS });
+    });
+    const ctx = makePage(loadPage('pages/committee/committee.js'));
+    ctx.onLoad({});
+    ctx.onShow();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.strictEqual(ctx.data.counts.leagueText, '…');
+    assert.strictEqual(ctx.data.state, 'data');
+    assert.strictEqual(C.urlsOf('/class_league').length, 1);
+    ctx._applyTab('league');
+    assert.strictEqual(ctx.data.state, 'loading');
+    ctx._applyTab('committee');
+    respond({ ok: true, seats: [{ seat: 3, name: '甲' }, { seat: 5, name: '乙' }] });
+    await ctx._leaguePending;
+    assert.strictEqual(ctx.data.counts.leagueText, '2');
+    ctx._applyTab('league');
+    assert.strictEqual(ctx.data.list.length, 2);
+    assert.strictEqual(C.urlsOf('/class_league').length, 1);
+    const at = store.get().classLeagueAt;
+    C.setReq(o => o.success({ statusCode: 200, data: { ok: false } }));
+    await ctx.fetchLeague(true);
+    assert.strictEqual(ctx.data.counts.leagueText, '2');
+    assert.strictEqual(store.get().classLeagueAt, at);
+    C.setReq(o => o.success({ statusCode: 200, data: o.url.endsWith('/class_league') ?
+      { ok: true, count: 0, seats: [] } : MEMBERS }));
+    await ctx.pull(true);
+    assert.strictEqual(ctx.data.counts.leagueText, '0');
+    assert.strictEqual(ctx.data.emptyText, '暂无团员名单');
+    C.setReq(o => o.success({ statusCode: 200, data: { ok: true, count: 2, seats: [] } }));
+    await ctx.fetchLeague(true);
+    assert.strictEqual(ctx.data.counts.leagueText, '—');
+    assert.strictEqual(ctx.data.emptyText, '团员名单不可用');
+    assert.strictEqual(ctx.data.state, 'empty');
   });
 
   test('名单：全班分类按座号升序且仅姓名与座号', function () {

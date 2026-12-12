@@ -135,6 +135,8 @@ function clearClassData() {
   d.classMembers = [];
   d.classRoster = '';
   d.classMembersAt = 0;
+  d.classLeague = [];
+  d.classLeagueAt = 0;
   store.save();
   dropSync('members');
 }
@@ -149,13 +151,15 @@ function ensureMembers(force) {
 
 // ---------------------------------------------------------------- 团员名单（class_league，需求 8）
 // 名单快捷预设「团员」的数据源（与网页 / 大屏抽签名单同一口径）；返回 [{seat,name}]（无学号）。
-// 缓存：store.classLeague + classLeagueAt，6h TTL；离线返回本机缓存（可能为空数组）。
+// 失败时只回退到可用的同身份缓存。旧版会给失败的空数组写时间戳，不能据此认定为 0 人。
 function normalizeLeague(list) {
   const out = [];
+  const seen = new Set();
   (Array.isArray(list) ? list : []).forEach(function (x) {
     if (!x || typeof x !== 'object') return;
     const seat = Number(x.seat), name = String(x.name == null ? '' : x.name).trim();
-    if (!isFinite(seat) || !Number.isInteger(seat) || seat < 1 || !name) return;
+    if (!isFinite(seat) || !Number.isInteger(seat) || seat < 1 || !name || seen.has(seat)) return;
+    seen.add(seat);
     out.push({ seat: seat, name: name });
   });
   out.sort(function (a, b) { return a.seat - b.seat; });
@@ -164,23 +168,29 @@ function normalizeLeague(list) {
 function league() { return (store.get().classLeague || []).slice(); }
 function leaguePull(force) {
   const revision = identity.revision();
-  if (!identity.has() || !isEnabled() || udOff()) return Promise.resolve(league());
+  function fallback() {
+    if (revision !== identity.revision() || !identity.has()) return null;
+    const cached = league();
+    return cached.length ? cached : null;
+  }
+  if (!identity.has() || !isEnabled() || udOff()) return Promise.resolve(fallback());
   const d = store.get();
   const at = Number(d.classLeagueAt) || 0;
   if (!force && d.classLeague && d.classLeague.length && at && (Date.now() - at) < TTL.league) return Promise.resolve(league());
   return request('POST', CONFIG.restBase + CONFIG.rpc.league, {}, headers(false))
     .then(function (raw) {
-      if (revision !== identity.revision()) return [];
+      if (revision !== identity.revision()) return null;
       const body = Array.isArray(raw) ? raw[0] : raw;
-      const rows = (body && Array.isArray(body.seats)) ? body.seats : (Array.isArray(body) ? body : []);
-      const arr = normalizeLeague(rows);
+      if (!body || body.ok !== true || !Array.isArray(body.seats)) return fallback();
+      const arr = normalizeLeague(body.seats);
+      if (!arr.length && (body.seats.length || (body.count != null && body.count !== 0))) return fallback();
       const dd = store.get();
       dd.classLeague = arr;
       dd.classLeagueAt = Date.now();
       store.save();
       return arr;
     })
-    .catch(function () { return league(); });   // 失败保留本机缓存（离线可用）
+    .catch(fallback);
 }
 
 // 主动搜索时仅取完全匹配的座号，页面与本地姓名、职务匹配合并。

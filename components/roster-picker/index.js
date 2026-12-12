@@ -73,7 +73,11 @@ Component({
       const scope = e.detail.value;
       this.setData({ scope: scope });
       this.filterItems();
-      if (scope === 'league') cloud.leaguePull().then(() => this.filterItems());
+      if (scope === 'league') cloud.leaguePull().then((list) => {
+        if (this.data.scope !== 'league') return;
+        if (!list) util.toast('团员名单暂不可用');
+        this.filterItems();
+      });
     },
     // 套用基础集合（只替换选中集合，之后仍可逐个增删）
     applySeats(seats, quick) {
@@ -108,8 +112,9 @@ Component({
         this.setData({ leagueBusy: false });
         if (selection !== this._selection) return;
         const seats = roster.quickSeats('league');
-        if (seats.length) this.applySeats(seats, 'league');
-        else util.toast(list && list.length ? '团员名单为空' : '暂无可选团员');
+        if (!list) util.toast('团员名单暂不可用');
+        else if (seats.length) this.applySeats(seats, 'league');
+        else util.toast('暂无可选团员');
       }).catch(() => {
         this.setData({ leagueBusy: false });
         util.toast('团员名单暂不可用');

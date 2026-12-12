@@ -45,7 +45,7 @@ Page(shareflow.install({
     syncing: false,
     state: 'loading',
     list: [],
-    counts: { committee: 0, league: 0, leagueText: '0', all: 0, loading: { committee: false, league: true, all: false } },
+    counts: { committee: 0, league: null, leagueText: '…', all: 0, loading: { committee: false, league: true, all: false } },
     indicator: { left: '0.000%', width: '30.667%' },
     swipeStyle: '',
     note: '',
@@ -61,7 +61,7 @@ Page(shareflow.install({
     this._agentQ = agent.pickQuery(options);   // 备用：handoff query 随页面参数传入
     this._leagueLoaded = false;
     this._leagueErr = '';
-    this._leagueLoading = false;
+    this._leaguePending = null;
     this._sw = null;                           // 当前手势
     this._swAnim = false;                      // 飞出/飞入动画进行中
     this._swSeq = 0;                           // 回弹回调失效序号
@@ -72,13 +72,14 @@ Page(shareflow.install({
     share.enable();
     scrollmem.restore(this);
     if (!identity.ensure()) return;
-    this._leagueLoaded = !!(store.get().classLeagueAt);
+    this._leagueLoaded = cloud.league().length > 0;
+    this._leagueErr = '';
     this.setData({ canManage: !!(cloud.isAdmin && cloud.isAdmin()) });
     this.render();
     const ho = this.applyAgentHandoff();
     if (!cloud.memberCount()) this.pull();
     else if (ho) this.silentPull();            // 接力进入时后台强制刷新一次名单（不阻塞）
-    if (this.data.tab === 'league' && !this._leagueLoaded) this.fetchLeague();
+    this.fetchLeague();
   },
 
   onPullDownRefresh() {
@@ -124,40 +125,36 @@ Page(shareflow.install({
     const force = typeof cb === 'function' || cb === true;
     const done = typeof cb === 'function' ? cb : null;
     this.setData({ state: this.data.list.length ? 'data' : 'loading', err: '' });
-    // 下拉刷新（带回调）才强制打网络；onShow 进页走 TTL 缓存
-    cloud.classMembersPull(force).then((list) => {
-      if (done) done();
+    // 下拉刷新和空态重试同时更新两份名单，等团员请求结束再收起刷新指示。
+    return Promise.all([cloud.classMembersPull(force), force ? this.fetchLeague(true) : null]).then(([list]) => {
       if (!list || !list.length) {
         this.setData({ state: 'empty', err: '名单同步失败，请下拉重试' });
         this.render();
         return;
       }
       this.render();
-      if (this.data.tab === 'league' || force) this.fetchLeague();
     }).catch(() => {
-      if (done) done();
       this.setData({ state: 'empty', err: '名单同步失败，请下拉重试' });
       this.render();
-    });
+    }).then(() => { if (done) done(); });
   },
 
-  // 团员名单按需加载（首次进入团员 tab / 下拉刷新 / 切到团员 tab）
+  // 进页即预取计数，切换分类复用同一请求，班委和全班列表保持可见。
   fetchLeague(force) {
-    if (this._leagueLoading) return;
-    this._leagueLoading = true;
-    if (!this._leagueLoaded) this.setData({ state: 'loading' });
-    cloud.leaguePull(!!force).then((arr) => {
-      this._leagueLoading = false;
-      this._leagueLoaded = true;
-      this._leagueErr = '';
-      if (!arr || !arr.length) { /* 空名单：按「暂无团员名单」展示，可在下拉刷新重试 */ }
-      this.render();
-    }).catch(() => {
-      this._leagueLoading = false;
-      this._leagueLoaded = true;
-      this._leagueErr = '团员名单不可用';
+    const revision = identity.revision();
+    if (this._leaguePending && this._leagueRevision === revision) return this._leaguePending;
+    this._leagueRevision = revision;
+    this._leagueErr = '';
+    if (!this._leagueLoaded && this.data.tab === 'league') this.render();
+    this._leaguePending = cloud.leaguePull(!!force).catch(() => null).then((arr) => {
+      if (revision !== this._leagueRevision) return;
+      this._leaguePending = null;
+      if (revision !== identity.revision()) return;
+      this._leagueLoaded = Array.isArray(arr);
+      this._leagueErr = this._leagueLoaded ? '' : '团员名单不可用';
       this.render();
     });
+    return this._leaguePending;
   },
 
   render() {
@@ -187,7 +184,8 @@ Page(shareflow.install({
         canEditRole: !!(this.data.edit && this.data.tab === 'committee' && m.sid)
       };
     }, this);
-    const state = list.length ? 'data' : (all.length || this._leagueLoaded ? 'empty' : 'loading');
+    const waiting = this.data.tab === 'league' ? view.counts.loading.league : (!all.length && !this.data.err);
+    const state = list.length ? 'data' : (waiting ? 'loading' : 'empty');
     this.setData({
       state: state,
       list: list,
@@ -210,14 +208,9 @@ Page(shareflow.install({
   // 点击和滑动共用分类切换。
   _applyTab(tab) {
     if (TABS.indexOf(tab) < 0) return;
-    if (tab === 'league' && !this._leagueLoaded) {
-      this.setData({ tab: tab, edit: false, state: 'loading' });
-      this.refreshShareMenu();
-      this.fetchLeague();
-    } else {
-      this.setData({ tab: tab, edit: false });
-      this.render();
-    }
+    this.setData({ tab: tab, edit: false });
+    this.render();
+    if (tab === 'league' && !this._leagueLoaded) this.fetchLeague();
   },
 
   switchTab(e) {
@@ -364,7 +357,6 @@ Page(shareflow.install({
         cloud.classSetRole(sid, next).then(function () {
           return cloud.classMembersPull(true);
         }).then(function () {
-          self._leagueLoaded = !!(store.get().classLeagueAt);
           self.setData({ syncing: false });
           self.render();
           util.toast('已更新班委名单');

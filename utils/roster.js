@@ -216,7 +216,7 @@ function migrate(force) {
 // 抽签/分组/点名名单选择器共用「全班 / 班委 / 团员」基础集合：
 //   * 点击预设只替换当前选择为基础集合，之后仍可逐个点气泡增删；
 //   * 座号数组数据格式不变（只存 classMembers 里的座号；团员来自 class_league 缓存，过滤到班级名单内）；
-//   * 团员名单走 utils/cloud.js leaguePull（6h TTL + 本机缓存 store.classLeague），离线时返回空数组。
+//   * 团员名单走 utils/cloud.js leaguePull（6h TTL + 本机缓存 store.classLeague），失败且无可用缓存时返回 null。
 const QUICK_KINDS = ['all', 'committee', 'league'];
 const QUICK_LABELS = { all: '全班', committee: '班委', league: '团员' };
 
@@ -307,21 +307,19 @@ function listView(kind, opts) {
       });
   }
   const committeeCount = all.filter(isCommittee).length;
-  // 2026-11-19 用户反馈「团员名单在未打开时不显示数字」：三个 tab 的计数一律显示数字。
-  // 团员计数在未加载（本次进页首次拉取中）时为 0，页面用 `countsLoading.league` 画脉冲占位，
-  // 加载完成后自然变成真实人数——不再留空（留空会让 tab 宽度跳动、也看不出有这一项）。
+  // 只有接口确认空名单时才显示 0。搜索只过滤行，不改变分类总数。
   const counts = {
     committee: committeeCount,
-    league: loaded ? league.length : 0,
-    leagueText: String(loaded ? league.length : 0),
+    league: loaded ? league.length : null,
+    leagueText: loaded ? String(league.length) : (o.leagueErr ? '—' : '…'),
     all: all.length,
-    loading: { committee: false, league: !loaded, all: false }
+    loading: { committee: false, league: !loaded && !o.leagueErr, all: false }
   };
   let note = '仅显示姓名与座号；班委职务可在「管理」中设置';
   if (kind === 'all') note = '全班 ' + counts.all + ' 人 · 仅姓名与座号';
   else if (kind === 'league') note = '团员名单来自班级团员库' + (o.leagueErr ? ('（' + o.leagueErr + '）') : '');
   let emptyText = '暂无班委身份信息';
-  if (kind === 'league') emptyText = loaded ? '暂无团员名单' : '团员名单加载中…';
+  if (kind === 'league') emptyText = loaded ? '暂无团员名单' : (o.leagueErr || '团员名单加载中…');
   else if (kind === 'all') emptyText = '暂无名单';
   if (o.query) rows = filterMembers(rows, 'all', o.query, league, o.matchedSeats);
   return { rows: rows, counts: counts, note: note, emptyText: emptyText };
