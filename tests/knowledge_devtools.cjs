@@ -15,10 +15,10 @@ const entries = fs.readdirSync(path.join(web,'docs/knowledge-studio/lessons')).f
 
 function makeProject() {
   const copy = file => {fs.mkdirSync(path.dirname(path.join(project,file)),{recursive:true});fs.cpSync(path.join(mp,file),path.join(project,file),{recursive:true});};
-  ['pages/knowledge','utils/share.js','images/share/default.png','app.wxss'].forEach(copy);
+  ['pages/knowledge','utils/share.js','utils/appearance.js','images/share/default.png','app.wxss'].forEach(copy);
   const api = path.join(project,'pages/knowledge/api.js');
   fs.writeFileSync(api,fs.readFileSync(api,'utf8').replace('https://tool.furina.fun',origin));
-  fs.writeFileSync(path.join(project,'app.js'),"App({globalData:{qaToken:'test-reader'}});");
+  fs.writeFileSync(path.join(project,'app.js'),"App({appearance:require('./utils/appearance'),globalData:{qaToken:'test-reader'}});");
   fs.writeFileSync(path.join(project,'app.json'),JSON.stringify({pages:['pages/knowledge/plaza','pages/knowledge/read']}));
   fs.writeFileSync(path.join(project,'utils/identity.js'),"const listeners=new Set();module.exports={token:()=>getApp().globalData.qaToken,ensure:()=>true,onSessionChange:fn=>{listeners.add(fn);getApp().globalData.notify=()=>listeners.forEach(cb=>cb());return ()=>listeners.delete(fn);}};");
   const baseConfig=JSON.parse(fs.readFileSync(path.join(mp,'project.config.json'),'utf8').replace(/^\uFEFF/,''));
@@ -78,6 +78,71 @@ async function mediaTests(app) {
   await denied();
   assert.equal((await fetch(origin+'/knowledge-api/'+path+'/assets/'+image.id+'?share='+release.share)).status,404);
   console.log('PASS native private Markdown image, offline alt, account switch, authenticated/anonymous ACL, hide/resume and withdrawn image');
+}
+async function chartTests(app) {
+  const doc = structuredClone(entries[0]);
+  doc.id = 'numeric-chart';
+  const props = {kind:'bar', labels:['重复','重复','较长的类别标题'.repeat(8)], series:[
+    {name:'重复',values:[10,0,-5]}, {name:'重复',values:[100,0,-50]},
+  ]};
+  doc.blocks = [
+    {id:'bars',type:'chart',version:1,props},
+    {id:'lab',type:'interactive',version:1,props:{controls:[
+      {key:'a',label:'系数',kind:'range',value:10,min:1,max:20,step:1},
+    ],chart:{...props,series:[{name:'实验',values:['a',0,-5]}]}}},
+  ];
+  const route = 'articles/' + doc.id;
+  const saved = await api(route+'/draft','PUT',{document:doc,baseRevision:0});
+  await api(route+'/publish','POST',{baseRevision:saved.revision,scope:'class'});
+  const page = await app.navigateTo('/pages/knowledge/read?id='+doc.id);
+  await waitData(app, data => data.blocks.length === 2);
+  const widths = [], backgrounds = [];
+  for (const [theme, viewport] of [['light',390],['dark',320]]) {
+    await app.evaluate((mode, width) => {
+      const appearance = getApp().appearance;
+      appearance.setMode(mode);
+      getCurrentPages().slice(-1)[0].setData({themeClass:appearance.themeClass(),
+        themeStyle:appearance.pageStyle()+';width:'+width+'px;max-width:100%'});
+    },theme,viewport);
+    const root = '#knowledge-block-0 ';
+    const tracks = await page.$$(root+'.chart-track');
+    const zeros = await page.$$(root+'.chart-zero');
+    const bars = await page.$$(root+'.chart-bar');
+    assert.equal(tracks.length,6);
+    assert.equal(zeros.length,6);
+    assert.equal(bars.length,4);
+    const rect = async el => ({...await el.offset(), ...await el.size()});
+    const frames = await Promise.all(tracks.map(rect));
+    const drawn = await Promise.all(bars.map(rect));
+    const baselines = await Promise.all(zeros.map(rect));
+    const close = (a,b) => assert.ok(Math.abs(a-b)<=1.1,'pixel mismatch '+a+' / '+b);
+    for (const frame of frames) {
+      close(frame.left,frames[0].left);
+      close(frame.width,frames[0].width);
+    }
+    const baseline = frames[0].left + frames[0].width / 3;
+    baselines.forEach(line => close(line.left,baseline));
+    [10,-5,100,-50].forEach((value,i) => {
+      close(drawn[i].width,frames[0].width*Math.abs(value)/150);
+      close(drawn[i].left+(value<0 ? drawn[i].width : 0),baseline);
+    });
+    const rows = await page.$$(root+'.chart-point');
+    for (const i of [1,4]) assert.equal(await rows[i].$('.chart-bar'),null);
+    widths.push(frames[0].width);
+    backgrounds.push(await tracks[0].style('background-color'));
+    console.log('PASS DevTools chart',theme,'track px',frames[0].width,'baseline px',baseline,'bar widths',drawn.map(r=>r.width));
+  }
+  assert.ok(widths[1]<widths[0]);
+  assert.notEqual(backgrounds[0],backgrounds[1]);
+  const header = await page.$('#knowledge-block-1 .chart-series-head');
+  await header.tap();
+  await waitData(app,d => d.blocks[1].chart.series[0].open === false);
+  await action(app,'change',{currentTarget:{dataset:{i:1,c:0}},detail:{value:20}});
+  await waitData(app,d => d.blocks[1].chart.zero===20 && !d.blocks[1].chart.series[0].open);
+  await action(app,'reset',{currentTarget:{dataset:{i:1}}});
+  await waitData(app,d => d.blocks[1].values.a===10 && !d.blocks[1].chart.series[0].open);
+  console.log('PASS DevTools embedded chart fold, change and reset');
+  await app.callWxMethod('navigateBack',{delta:1});
 }
 async function learningTests(app) {
   const registry=require(path.join(web,'tools/knowledge/core/registry.json'));
@@ -171,6 +236,7 @@ async function main() {
     }
     await action(app,'choose',{currentTarget:{dataset:{key:'bookmarks'}}});
     await waitData(app,x=>!x.loading && x.view==='bookmarks' && x.items.length===entries.length);
+    await chartTests(app);
     const lesson=entries.find(d=>d.id==='quadratic'), key='articles/'+lesson.id;
     const draft=await api(key+'/draft');
     await api(key+'/withdraw','POST',{baseRevision:draft.revision});
@@ -190,4 +256,5 @@ async function main() {
     }
   }
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+// DevTools may retain automation sockets after closing the disposable project.
+main().then(() => process.exit(0), error => {console.error(error); process.exit(1);});

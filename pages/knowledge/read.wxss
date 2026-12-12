@@ -9,20 +9,27 @@
 .heading{font-size:32rpx;font-weight:600}.figure{width:100%;height:auto}.code,.field{padding:18rpx;background:var(--md-surface-container-high);border-radius:14rpx}
 .code{white-space:pre-wrap;font-family:"Cascadia Code","SFMono-Regular",Menlo,Consolas,monospace;font-size:24rpx;line-height:1.65;font-variant-ligatures:none;tab-size:2}.table{white-space:nowrap}.row{display:flex;min-width:max-content;border-bottom:1rpx solid var(--md-outline-variant)}
 .cell{padding:8rpx 15rpx;min-width:120rpx}.actions,.cells{display:flex;flex-wrap:wrap;gap:12rpx;margin:15rpx 0}.actions button{font-size:26rpx;margin:0}
-.bar{height:9rpx;background:var(--md-primary)}.point{padding:6rpx 0;font-size:25rpx}.choice{display:block;padding:15rpx 0}
+.choice{display:block;padding:15rpx 0}
 .chart-card{margin:8rpx 0 18rpx;padding:20rpx;border:1rpx solid var(--md-outline-variant);border-radius:20rpx;background:var(--md-surface-container-low)}
-.chart-head{display:flex;align-items:baseline;justify-content:space-between;gap:12rpx;margin-bottom:10rpx}
+.chart-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:12rpx;margin-bottom:10rpx}
 .chart-axis{font-size:26rpx;font-weight:650;color:var(--md-on-surface)}
 .chart-series{padding:12rpx 0;border-top:1rpx solid var(--md-outline-variant)}
 .chart-series-head{display:flex;align-items:center;gap:10rpx;min-height:56rpx}
 .chart-series-head .meta{margin-left:auto;font-size:23rpx}
 .chart-dot{width:16rpx;height:16rpx;border-radius:50%;flex:none}
-.chart-point{display:grid;grid-template-columns:minmax(110rpx,auto) minmax(0,1fr) minmax(96rpx,auto);align-items:center;gap:14rpx;padding:5rpx 0;font-size:24rpx}
-.chart-label{color:var(--md-on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chart-track{height:14rpx;border-radius:999rpx;background:var(--md-surface-container-high);overflow:hidden}
-.chart-bar{height:100%;min-width:3rpx;border-radius:999rpx;transition:width .16s ease}
-.chart-bar.negative{opacity:.55}
+.chart-series-head .heading{min-width:0;overflow-wrap:anywhere}
+.chart-series-head .meta{flex:none}
+.chart-point{padding:8rpx 0;font-size:24rpx}
+.chart-reading{display:flex;align-items:baseline;justify-content:space-between;gap:14rpx}
+.chart-label,.chart-value{min-width:0;overflow-wrap:anywhere}
+.chart-label{color:var(--md-on-surface-variant)}
 .chart-value{text-align:right;font-variant-numeric:tabular-nums;color:var(--md-on-surface)}
+.chart-metric{font-size:36rpx;font-weight:650}
+.chart-track{position:relative;width:100%;height:14rpx;margin:4rpx 0;background:var(--md-surface-container-high);overflow:hidden}
+.chart-bar,.chart-zero{position:absolute;top:0;height:100%}
+.chart-bar{border-radius:3rpx}
+.chart-zero{width:1px;background:var(--md-on-surface-variant)}
+.chart-zero-end{transform:translateX(-100%)}
 
 .token{border:1rpx solid var(--md-outline);padding:4rpx 12rpx}.token.active{border:4rpx solid var(--md-primary);font-weight:700}
 .learn-line{display:block;margin:12rpx 0;overflow-wrap:anywhere}.block textarea{box-sizing:border-box;width:100%;margin:12rpx 0;padding:14rpx;border:1rpx solid var(--md-outline-variant)}

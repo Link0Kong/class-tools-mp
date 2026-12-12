@@ -1,39 +1,24 @@
 const core = require('./vendor/runtime');
+const {chartModel} = require('./chart-model');
 
 function svgImage(source) {
   if (!source || source.length > 96000) return '';
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
 }
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
-const chartColors = ['#2f6b4f','#b86b3d','#4e7fa8','#8b6aa8','#c39b3a','#4a8c8c','#a95656','#6b7f45'];
-function chartValue(v) {
-  if (Array.isArray(v)) return v.join('，');
-  return v === null || v === undefined || v === '' ? '—' : String(v);
+function labChart(chart, state, fallback, previous) {
+  if (!chart) return null;
+  if (chart.aggregate) return chartModel(chart, fallback, previous);
+  try {
+    const series = chart.series.map(s => ({...s, values:s.values.map(v =>
+      typeof v === 'string' && v.trim() ? core.expression(v)(state) : v)}));
+    return chartModel({...chart, series}, fallback, previous);
+  } catch {
+    const openState = previous?.openState || previous?.series.map(s => s.open) || [];
+    return {mode:'fallback', openState, title:'实验图表', notice:'此图表无法求值，请在完整阅读器查看。', fallback, source:chart.source || '', series:[]};
+  }
 }
-function chartRows(chart) {
-  const labels = chart.labels || [];
-  return (chart.series || []).map((s, index) => {
-    const values = s.values || [];
-    const numeric = values.map(v => Array.isArray(v) ? Number(v[v.length - 1]) : Number(v));
-    const peak = Math.max(1, ...numeric.filter(Number.isFinite).map(Math.abs));
-    return {
-      name: s.name || ('系列 ' + (index + 1)),
-      color: chartColors[index % chartColors.length],
-      open: true,
-      points: values.slice(0, 50).map((v, i) => {
-        const n = numeric[i];
-        return {
-          label: labels[i] || String(i + 1),
-          value: chartValue(v),
-          width: Number.isFinite(n) ? Math.max(2, Math.abs(n) / peak * 100) : 0,
-          negative: Number.isFinite(n) && n < 0,
-        };
-      }),
-      more: values.length > 50,
-    };
-  });
-}
-function lab(props, values, light = true) {
+function lab(props, values, light = true, fallback = '', previous = null) {
   const signals = core.readSignals(props, values);
   const state = signals.values;
   const [left,right,bottom,top] = props.domain || [-5,5,-5,5];
@@ -77,8 +62,9 @@ function lab(props, values, light = true) {
   graph.push('</g></svg>');
   const plot=(props.curves||[]).length || (props.marks||[]).length;
   return { image:props.svg?svgImage(boundSvg(props,state)):plot?svgImage(graph.join('')):'', outputs:(props.outputs||[]).map((row,i)=>
-    row.label+'：'+core.formatSignal(signals.outputs[i])), table:props.table ? filterRows(props.table,state) : null,
-  series:props.chart ? chartRows({...props.chart,series:props.chart.series.map(s=>({...s,values:s.values.map(v=>typeof v==='string'?core.expression(v)(state):v)}))}):[]};
+    row.label+'：'+core.formatSignal(signals.outputs[i])), table:props.table && !props.table.join ? filterRows(props.table,state) : null,
+  tableNotice:props.table?.join ? '连接后的表格请在完整阅读器查看。' : '',
+  chart:labChart(props.chart,state,fallback,previous)};
 }
 function boundSvg(props,state) {
   const byId=new Map();
@@ -123,7 +109,7 @@ function flatten(blocks, depth = 0) {
   }
   return out;
 }
-function model(block,dark=false) {
+function model(block,dark=false,previous=null) {
   const props=block.props || {};
   const base={id:block.id,kind:block.type,caption:block.alt||'',fallback:block.fallback||block.alt||'此组件可在完整阅读器中查看'};
   if(block.version!==1) return {...base,kind:'fallback'};
@@ -139,14 +125,14 @@ function model(block,dark=false) {
       case 'svg': { const image=svgImage(props.source); return image ? {...base,image} : {...base,kind:'fallback'}; }
       case 'code': case 'label': return {...base,text:props.source};
       case 'data-table': return {...base,table:{columns:props.columns,rows:props.rows.slice(0,50)},remaining:Math.max(0,props.rows.length-50)};
-      case 'chart': return {...base,series:chartRows(props),chartKind:props.kind,xLabel:props.xLabel||'',yLabel:props.yLabel||'',source:props.source||''};
+      case 'chart': return {...base,chart:chartModel(props,base.fallback,previous)};
       case 'steps': case 'animation': case 'code-trace': return {...base,step:sequenceStep(props.steps[0]),stepIndex:0,count:props.steps.length,source:props.source||''};
       case 'quiz': return {...base,questions:props.questions.map(q=>({prompt:q.prompt,kind:q.kind,choices:q.choices || (q.kind==='boolean'?['是','否']:[]),hints:q.hints||[],hint:0,feedback:'',explanation:'',selection:[]}))};
       case 'interactive': case 'controls': case 'geometry': case 'function': {
         const values=Object.create(null);
         (props.controls||[]).forEach(c=>{values[c.key]=c.value;});
         const controls=(props.controls||[]).map(c=>({...c,selected:c.value}));
-        return {...base,kind:'lab',controls,values,...lab(props,values,!dark)};
+        return {...base,kind:'lab',controls,values,...lab(props,values,!dark,base.fallback,previous)};
       }
       default: return {...base,kind:'fallback'};
     }

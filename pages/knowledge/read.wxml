@@ -4,6 +4,37 @@
     <view class="row" wx:for="{{table.rows}}" wx:for-item="row" wx:key="index"><text wx:for="{{row}}" wx:key="index" class="cell">{{item}}</text></view>
   </scroll-view>
 </template>
+<template name="chart">
+  <view class="chart-card">
+    <view class="chart-head">
+      <text class="chart-axis">{{chart.title}}{{chart.mode==='preview'?' · 数据预览':''}}</text>
+      <text wx:if="{{chart.yLabel}}" class="meta">{{chart.yLabel}}</text>
+      <text wx:if="{{chart.xLabel}}" class="meta">{{chart.mode==='bar'?'类别':'横轴'}} · {{chart.xLabel}}</text>
+    </view>
+    <text wx:if="{{chart.notice}}" class="meta">{{chart.notice}}</text>
+    <view wx:for="{{chart.series}}" wx:for-item="series" wx:key="index" class="chart-series">
+      <view class="chart-series-head" data-i="{{i}}" data-s="{{series.index}}" bindtap="toggleChartSeries" aria-role="button" aria-label="{{series.name}}，{{series.open?'收起':'展开'}}">
+        <view class="chart-dot" style="background:{{series.color}}"></view>
+        <text class="heading">{{series.name}}</text><text class="meta">{{series.open?'收起':'展开'}}</text>
+      </view>
+      <block wx:if="{{series.open}}">
+        <view wx:for="{{series.points}}" wx:for-item="point" wx:key="index" class="chart-point">
+          <view class="chart-reading">
+            <text class="chart-label">{{point.label}}</text>
+            <text selectable class="chart-value {{chart.mode==='metric'?'chart-metric':''}}">{{point.value}}{{point.state==='invalid'?'（无效数据）':''}}</text>
+          </view>
+          <view wx:if="{{chart.mode==='bar' && chart.hasAxis}}" class="chart-track" aria-hidden="true">
+            <view wx:if="{{point.draw}}" class="chart-bar" style="left:{{point.left}}%;width:{{point.width}}%;background:{{series.color}}"></view>
+            <view class="chart-zero {{chart.zero===100?'chart-zero-end':''}}" style="left:{{chart.zero}}%"></view>
+          </view>
+        </view>
+        <text wx:if="{{series.omitted}}" class="meta">已显示前 50 项，另有 {{series.omitted}} 项可在完整阅读器查看。</text>
+      </block>
+    </view>
+    <text wx:if="{{chart.fallback}}" selectable class="meta">{{chart.fallback}}</text>
+    <text wx:if="{{chart.source}}" class="meta">{{chart.source}}</text>
+  </view>
+</template>
 <view class="studio {{themeClass}}">
   <view wx:if="{{loading}}" class="skeleton-read" aria-label="正在读取文章">
     <view class="bar title"></view>
@@ -29,30 +60,7 @@
       <image wx:elif="{{item.kind==='svg'}}" class="figure" src="{{item.image}}" mode="widthFix" lazy-load aria-label="{{item.caption}}"/>
       <text wx:elif="{{item.kind==='code'||item.kind==='label'}}" selectable class="{{item.kind==='code'?'code':'heading'}}">{{item.text}}</text>
       <block wx:elif="{{item.kind==='data-table'}}"><template is="table" data="{{table:item.table}}"/><text wx:if="{{item.remaining}}" class="meta">另有 {{item.remaining}} 行，可在完整阅读器查看。</text></block>
-      <block wx:elif="{{item.kind==='chart'}}">
-        <view class="chart-card">
-          <view class="chart-head">
-            <text class="chart-axis">{{item.yLabel||'数值'}}</text>
-            <text wx:if="{{item.xLabel}}" class="meta">横轴 · {{item.xLabel}}</text>
-          </view>
-          <view wx:for="{{item.series}}" wx:for-item="series" wx:for-index="s" wx:key="name" class="chart-series">
-            <view class="chart-series-head" data-i="{{i}}" data-s="{{s}}" bindtap="toggleChartSeries" role="button" aria-label="{{series.name}} {{series.open===false?'展开':'收起'}}">
-              <view class="chart-dot" style="background:{{series.color}}"></view>
-              <text class="heading">{{series.name}}</text>
-              <text class="meta">{{series.open===false?'展开':'收起'}}</text>
-            </view>
-            <block wx:if="{{series.open!==false}}">
-              <view wx:for="{{series.points}}" wx:for-item="point" wx:key="label" class="chart-point">
-                <text class="chart-label">{{point.label}}</text>
-                <view class="chart-track"><view class="chart-bar {{point.negative?'negative':''}}" style="width:{{point.width}}%;background:{{series.color}}"></view></view>
-                <text class="chart-value">{{point.value}}</text>
-              </view>
-            </block>
-            <text wx:if="{{series.more}}" class="meta">这里只列出前 50 个值。</text>
-          </view>
-          <text wx:if="{{item.source}}" class="meta">{{item.source}}</text>
-        </view>
-      </block>
+      <block wx:elif="{{item.kind==='chart'}}"><template is="chart" data="{{chart:item.chart,i:i}}"/></block>
       <block wx:elif="{{item.kind==='steps'||item.kind==='animation'||item.kind==='code-trace'}}">
         <text wx:if="{{item.source}}" selectable class="code">{{item.source}}</text><text class="heading">{{item.step.title}}</text>
         <text>{{item.step.text}}</text><text wx:if="{{item.step.line}}" class="meta">执行至第 {{item.step.line}} 行</text>
@@ -72,7 +80,8 @@
         </view>
         <text wx:for="{{item.outputs}}" wx:key="index" class="meta">{{item}}</text>
         <template wx:if="{{item.table}}" is="table" data="{{table:item.table}}"/>
-        <view wx:for="{{item.series}}" wx:for-item="series" wx:key="name"><text>{{series.name}}</text><view wx:for="{{series.points}}" wx:for-item="point" wx:key="index" class="point">{{point.label}}　{{point.value}}<view class="bar" style="width:{{point.width}}%"></view></view></view>
+        <text wx:if="{{item.tableNotice}}" class="meta">{{item.tableNotice}}</text>
+        <block wx:if="{{item.chart}}"><template is="chart" data="{{chart:item.chart,i:i}}"/></block>
         <button data-i="{{i}}" bindtap="reset">重置实验</button>
       </block>
       <block wx:elif="{{item.kind==='learning'}}">

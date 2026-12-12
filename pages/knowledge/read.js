@@ -1,6 +1,7 @@
 const api = require('./api');
 const reader = require('./model');
 const learning = require('./vendor/runtime');
+const {number} = require('./chart-model');
 const identity = require('../../utils/identity');
 const shareMenu = require('../../utils/share');
 const ArticleMedia = require('./media');
@@ -328,21 +329,24 @@ Page({
   change(e) {
     const {i,c}=e.currentTarget.dataset, model=this.data.blocks[i], meta=model.controls[c];
     let value=e.detail.value;
-    if(meta.kind==='range'||meta.kind==='number') value=Number(value);
+    if(meta.kind==='range'||meta.kind==='number') {
+      value=number(value);
+      if(value===null) return;
+    }
     if(['select','radio','segment'].includes(meta.kind)) value=meta.options[Number(value)];
     const values={...model.values,[meta.key]:value};
     try {
-      const graph=reader.lab(this.pages[i].props,values,!/dark/.test(this.data.themeClass||''));
+      const graph=reader.lab(this.pages[i].props,values,!/dark/.test(this.data.themeClass||''),model.fallback,model.chart);
       const p='blocks['+i+']';
       this.setData({[p+'.values']:values,[p+'.controls['+c+'].selected']:value,[p+'.image']:graph.image,
-        [p+'.outputs']:graph.outputs,[p+'.table']:graph.table,[p+'.series']:graph.series});
+        [p+'.outputs']:graph.outputs,[p+'.table']:graph.table,[p+'.chart']:graph.chart});
     } catch { wx.showToast({title:'参数超出模型范围',icon:'none'}); }
   },
-  reset(e) {const i=e.currentTarget.dataset.i;this.setData({['blocks['+i+']']:reader.model(this.pages[i],/dark/.test(this.data.themeClass||''))});},
+  reset(e) {const i=e.currentTarget.dataset.i;this.setData({['blocks['+i+']']:reader.model(this.pages[i],/dark/.test(this.data.themeClass||''),this.data.blocks[i].chart)});},
   toggleChartSeries(e) {
     const {i,s}=e.currentTarget.dataset;
-    const series=this.data.blocks[i].series[Number(s)];
-    if(series)this.setData({['blocks['+i+'].series['+s+'].open']:series.open===false});
+    const series=this.data.blocks[i].chart?.series[Number(s)];
+    if(series)this.setData({['blocks['+i+'].chart.series['+s+'].open']:series.open===false});
   },
   copy() {wx.setClipboardData({data:api.ORIGIN+'/knowledge/?'+api.query({article:this.id,share:this.share})});},
   onAddToFavorites() {return {title:this.publicTitle||this.data.title||'班级工具 · 知识文章', query:'id='+encodeURIComponent(this.id) + (this.share?'&share='+encodeURIComponent(this.share):'')};},
